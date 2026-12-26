@@ -1,0 +1,41 @@
+name: iPhone app
+on: { push: { branches: [main] }, workflow_dispatch: {} }
+permissions: { contents: read }
+jobs:
+  prepare-and-test:
+    strategy: { fail-fast: false, matrix: { device: [iPhone, iPad] } }
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - &project
+        name: Create project
+        run: |
+          mkdir -p ios/www && cp -R index.html app.css app.js rules.js manifest.webmanifest OGL.txt data icons ios/www/
+          which xcodegen || brew install xcodegen
+          cd ios && xcodegen generate && xcodebuild -version
+      - name: Test in simulator
+        run: |
+          cd ios
+          ID=$(xcrun simctl list devices available | grep "${{ matrix.device }}" | grep -oE '[0-9A-F-]{36}' | head -1)
+          xcrun simctl list devices available | grep "$ID"
+          xcodebuild test -project Spellbook.xcodeproj -scheme Spellbook -destination "id=$ID" -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO | tail -60
+          exit ${PIPESTATUS[0]}
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path ios/result.xcresult --output-path shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "screenshots-${{ matrix.device }}", path: shots }
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - *project
+      - name: Build unsigned app
+        run: |
+          cd ios && xcodebuild build -project Spellbook.xcodeproj -scheme Spellbook -configuration Release -sdk iphoneos -derivedDataPath out CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} | tail -15; test ${PIPESTATUS[0]} = 0
+          mkdir Payload && cp -R out/Build/Products/Release-iphoneos/Spellbook.app Payload/ && zip -qry Spellbook.ipa Payload && unzip -l Spellbook.ipa | tail -1
+      - uses: actions/upload-artifact@v4
+        with: { name: Spellbook-ipa, path: ios/Spellbook.ipa }

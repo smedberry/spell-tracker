@@ -6,11 +6,15 @@ const svg = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/
 const ic = (n, act, label, o = '') => `<button class="ic" data-act="${act}" aria-label="${label}" title="${label}" ${o}>${svg(n)}</button>`;
 
 // ---- storage ----
+// Inside the iPhone app, characters live in a file the app owns; in a browser, in localStorage.
+const native = window.webkit?.messageHandlers?.spellbook;
 const KEY = 'spellbook-v1';
 let st = { chars: [], cur: null, light: false, passTime: true };
-try { st = { ...st, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { /* unreadable data: start clean, keep the old copy */ localStorage.setItem(KEY + '-damaged', localStorage.getItem(KEY)); }
+let saved = '';
+if (native) saved = await (await fetch('state.json')).text(); else try { saved = localStorage.getItem(KEY); } catch { /* storage blocked */ }
+try { st = { ...st, ...JSON.parse(saved || '{}') }; } catch { if (native) native.postMessage({ type: 'damaged' }); else /* unreadable data: start clean, keep the old copy */ localStorage.setItem(KEY + '-damaged', localStorage.getItem(KEY)); }
 st.chars = st.chars.map(c => ({ ...R.blank(), ...c }));
-function save() { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { snack('Could not save: storage is full'); } }
+function save() { if (native) return native.postMessage({ type: 'save', data: JSON.stringify(st) }); try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { snack('Could not save: storage is full'); } }
 let view = 'list', tab = 'cast', filter = '', draft = null, dirty = false, rulesText = null;
 const open = {}, more = {};
 const cur = () => st.chars.find(c => c.id === st.cur);
@@ -225,6 +229,7 @@ function useItem(it) {
 // ---- backup ----
 async function share(chars) {
   const data = JSON.stringify({ app: 'spellbook-tracker', v: 1, chars: chars.map(c => ({ ...c, hist: [], pos: -1 })) }), name = (chars.length === 1 ? chars[0].name.replace(/[^\w -]/g, '') || 'character' : 'all-characters') + '.json', f = new File([data], name, { type: 'application/json' });
+  if (native) return native.postMessage({ type: 'export', name, data });
   if (/Android|iPad|iPhone|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
@@ -239,10 +244,14 @@ export function importText(t) {
 }
 let swErr = '';
 async function about() {
+  if (native) return showAbout('Built in. The app never needs a connection.');
   let off = 'Not ready yet. Stay online for a minute, then look here again.';
   try { for (const k of await caches.keys()) if (k.startsWith('spellbook-') && await (await caches.open(k)).match('data/rules.json')) off = `Ready (${k.slice(10)}). The app works without a connection.`; } catch { off = 'This browser does not allow it.'; }
   if (off[0] === 'N' && swErr) off = 'Could not be saved: ' + swErr;
-  show('About', `<p><b>Offline copy:</b> ${esc(off)}</p><p>Spellbook Tracker is a personal, unofficial tool. It is not published, endorsed or approved by Paizo Inc., and it contains no code or artwork from Spell Tracker by Caster Level Limited.</p><p>Spell rules text is Open Game Content under the Open Game License 1.0a. Spell data comes from the Foundry VTT Pathfinder 1e system (GPLv3) and the Pathfinder Community spell sheet.</p><p><a class="a" href="OGL.txt" target="_blank" rel="noopener">Read the Open Game License</a></p><p>Your characters are stored only on this device. Export a backup now and then.</p>`);
+  showAbout(off);
+}
+function showAbout(off) {
+  show('About', `<p><b>Offline copy:</b> ${esc(off)}</p><p>Spellbook Tracker is a personal, unofficial tool. It is not published, endorsed or approved by Paizo Inc., and it contains no code or artwork from Spell Tracker by Caster Level Limited.</p><p>Spell rules text is Open Game Content under the Open Game License 1.0a. Spell data comes from the Foundry VTT Pathfinder 1e system (GPLv3) and the Pathfinder Community spell sheet.</p><p><button class="btn a" data-act="ogl">READ THE OPEN GAME LICENSE</button></p><p>Your characters are stored only on this device. Export a backup now and then.</p>`);
 }
 
 // ---- actions ----
@@ -254,6 +263,7 @@ const A = {
   open: e => { st.cur = e.id; view = 'track'; tab = preps(cur()) && !cur().day.prep.length ? 'prep' : 'cast'; filter = ''; save(); render(); },
   tab: e => { tab = e.t; render(); }, sec: e => { open[e.k] = !(open[e.k] ?? !!e.def); render(); }, more: e => { more[e.k] = (more[e.k] || 40) + 100; render(); },
   rules: e => rules(e.i),
+  ogl: async () => show('Open Game License', `<p style="white-space:pre-wrap">${esc(await (await fetch('OGL.txt')).text())}</p>`, undefined, dlg2),
   newchar: () => menu('Create character', [['Enter manually', () => { edit(R.blank()); }], ['Select a PCGen file', () => readFile(importText), 'A .pcg character file'], ['Import a backup', () => readFile(importText), 'A .json file exported from this app']]),
   chmenu: e => { const c = byId(st.chars, e.id); menu(c.name, [['Edit', () => edit(c)], ['Export', () => share([c]), 'Send it to another device or keep a backup'], ['Duplicate', () => { const n = R.clone(c); n.id = R.id(); n.name += ' (copy)'; st.chars.push(n); save(); render(); }], ['Delete', () => confirmBox('Delete ' + c.name + '?', 'This removes the character from this device. Export it first if you may want it back.', 'DELETE', () => { st.chars = st.chars.filter(x => x !== c); if (st.cur === c.id) st.cur = null; save(); render(); })]]); },
   menuL: () => menu('Menu', common()), menuT: () => menu('Menu', [['Character list', () => { view = 'list'; render(); }], ['Edit character', () => edit(cur())], ['Rest 8 hours', A.rest], ...common()]),
@@ -292,9 +302,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.ma
 let ft; document.addEventListener('input', e => { if (e.target.id === 'filter') { filter = e.target.value.trim(); clearTimeout(ft); ft = setTimeout(render, 120); } });
 let lastCols = cols(); addEventListener('resize', () => { if (cols() !== lastCols) { lastCols = cols(); render(); } });
 
-let lastKey = '', lastWho = '';
+let lastKey = '', lastWho = '', themeSent = null;
 export function render() {
-  const ch = cur(); if (view === 'track' && !ch) view = 'list'; document.documentElement.classList.toggle('light', st.light); $('meta[name=theme-color]').content = st.light ? '#ffffff' : '#212121';
+  const ch = cur(); if (view === 'track' && !ch) view = 'list'; document.documentElement.classList.toggle('light', st.light); if (native && themeSent !== st.light) native.postMessage({ type: 'theme', light: themeSent = st.light }); $('meta[name=theme-color]').content = st.light ? '#ffffff' : '#212121';
   const who = view + (view === 'track' ? st.cur : ''); if (who !== lastWho && snackFn === undo) hideSnack(); lastWho = who; // never undo on another character
   const key = view + (view === 'track' ? st.cur + (cols() === 1 ? tab : '') : ''), pos = key === lastKey ? Object.fromEntries([...app.querySelectorAll('[data-col]')].map(c => [c.dataset.col, c.scrollTop])) : {}; lastKey = key;
   const f = document.activeElement?.id === 'filter' ? document.activeElement.selectionStart : null, raw = $('#filter')?.value, adv = $('#adv')?.value, au = $('#advu')?.value;
@@ -307,6 +317,6 @@ async function start() {
   try { const [s, t] = await Promise.all(['spells', 'tables'].map(async n => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw Error(r.status); return r.json(); })); R.loadDB(s, t); }
   catch { app.innerHTML = '<p class="empty">The spell list could not be loaded. Check your connection and reopen the app.</p>'; return; }
   if (cur()) view = 'track'; render();
-  if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(e => { swErr = e.message; }); navigator.serviceWorker.addEventListener('controllerchange', () => had && snack('A new version is ready', 'RELOAD', () => location.reload())); }
+  if (!native && 'serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(e => { swErr = e.message; }); navigator.serviceWorker.addEventListener('controllerchange', () => had && snack('A new version is ready', 'RELOAD', () => location.reload())); }
 }
 start();

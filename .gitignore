@@ -1,2 +1,6 @@
 tests/*.pcg
 __pycache__/
+ios/www/
+ios/*.xcodeproj/
+ios/App/Info.plist
+*.ipa
