@@ -32,6 +32,12 @@ export const CLASSES = {
   spiritualist: C('Spiritualist', 'wis', 'spontaneous-med'),
   summoner: C('Summoner', 'cha', 'spontaneous-med'),
   summonerUnchained: C('Summoner (Unchained)', 'cha', 'spontaneous-med'),
+  // Vigilante archetypes cast like another class. list: whose spell list they use (levels 0-6 only)
+  vigilanteAvengingBeast: C('Vigilante (Avenging Beast)', 'wis', 'spontaneous-med', { list: ['hunter'], patronList: 1 }),
+  vigilanteCabalist: C('Vigilante (Cabalist)', 'int', 'prepared-med', { c0: 1, list: ['witch'] }),
+  vigilanteMagicalChild: C('Vigilante (Magical Child)', 'cha', 'spontaneous-med', { list: ['summonerUnchained'] }),
+  vigilanteWarlock: C('Vigilante (Warlock)', 'int', 'prepared-med', { c0: 1, list: ['wizard', 'sorcerer'] }),
+  vigilanteZealot: C('Vigilante (Zealot)', 'wis', 'spontaneous-med', { div: 1, list: ['inquisitor'] }),
   warpriest: C('Warpriest', 'wis', 'prepared-med', { whole: 1, div: 1, swap: ['Cure ', 'Inflict '] }),
   witch: C('Witch', 'int', 'prepared-high', { c0: 1, patron: 1 }),
   wizard: C('Wizard', 'int', 'prepared-high', { c0: 1, schools: 1 }),
@@ -129,9 +135,13 @@ const OPP = { good: 'Evil', evil: 'Good', lawful: 'Chaotic', chaotic: 'Lawful' }
 export const sourceOn = (ch, s) => !ch.off?.length || s.src.some(x => !ch.off.includes(x));
 const alignOK = (ch, c, s) => !CLASSES[c].div || !(s.ds || []).some(d => OPP[d] && (ch.align || '').includes(OPP[d]));
 /** Spell level in class c; some elemental schools add spells to the wizard list. */
-export const levelIn = (ch, c, s) => s.L[c] ?? (c === 'wizard' ? DB.elements.add[schoolOf(ch, c)]?.find(x => x[0] === s.i)?.[1] : undefined);
+export const levelIn = (ch, c, s) => CLASSES[c].list ? listLevel(ch, c, s) : s.L[c] ?? (c === 'wizard' ? DB.elements.add[schoolOf(ch, c)]?.find(x => x[0] === s.i)?.[1] : undefined);
+function listLevel(ch, c, s) {
+  const k = CLASSES[c], from = k.list.find(x => s.L[x] !== undefined); if (from && s.L[from] <= 6) return s.L[from];
+  const p = k.patronList && DB.grants.patron[ch.patron]?.find(x => x[0] === s.i); return p && p[1] <= 12 ? p[1] / 2 : undefined; // patron spells join the list, up to level 6
+}
 export const banned = (ch, c, s) => !!archOf(ch, c).thas && oppSchools(ch, c).includes(s.s);
-export const classList = (ch, c) => DB.spells.filter(s => (s.L[c] !== undefined || c === 'wizard') && levelIn(ch, c, s) !== undefined && sourceOn(ch, s) && alignOK(ch, c, s) && !banned(ch, c, s));
+export const classList = (ch, c) => DB.spells.filter(s => levelIn(ch, c, s) !== undefined && sourceOn(ch, s) && alignOK(ch, c, s) && !banned(ch, c, s));
 /** The opposition schools or element a spell belongs to. A spell on both the favored and opposed element's list is not opposed. */
 export function against(ch, c, s) {
   if (!ARCH[c]) return [];
