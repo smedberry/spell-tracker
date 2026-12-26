@@ -14,7 +14,12 @@ final class PlayTests: XCTestCase {
     func testPlayAndRestart() {
         continueAfterFailure = false
         app.launch()
-        tap("Create character"); shot("1-create")
+        tap("Create character")
+        // The dialog must be tall enough to show its choices (it once collapsed in WebKit only).
+        let choice = app.webViews.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Enter manually'")).firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 20)); shot("1-create")
+        let close = app.webViews.buttons["CLOSE"].firstMatch
+        XCTAssertLessThanOrEqual(choice.frame.maxY, close.frame.minY + 1, "dialog content is cut off")
         tap("Enter manually"); tap("Edit name")
         let name = app.webViews.textFields.firstMatch
         XCTAssertTrue(name.waitForExistence(timeout: 10)); name.tap(); name.typeText("Valorin"); tap("DONE")
@@ -23,7 +28,8 @@ final class PlayTests: XCTestCase {
         tap("Edit spells known")
         let filter = app.webViews.searchFields.matching(NSPredicate(format: "label == 'Filter' OR placeholderValue == 'Filter'")).firstMatch
         XCTAssertTrue(filter.waitForExistence(timeout: 10)); filter.tap(); filter.typeText("Mage Armor")
-        text("Mage Armor").tap(); shot("2-spells"); tap("DONE"); shot("3-editor")
+        let spell = app.webViews.switches.matching(NSPredicate(format: "label BEGINSWITH 'Mage Armor Level 1'")).firstMatch
+        XCTAssertTrue(spell.waitForExistence(timeout: 10)); shot("2-spells"); spell.tap(); tap("DONE"); shot("3-editor")
         tap("SAVE CHANGES")
         if app.webViews.buttons["Prepare Spells"].exists { tap("Prepare Spells") }
         tap("PREPARE"); shot("4-prepare")

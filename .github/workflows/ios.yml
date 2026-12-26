@@ -1,6 +1,7 @@
 name: iPhone app
 on: { push: { branches: [main] }, workflow_dispatch: {} }
 permissions: { contents: read }
+concurrency: { group: ios, cancel-in-progress: true }
 jobs:
   prepare-and-test:
     strategy: { fail-fast: false, matrix: { device: [iPhone, iPad] } }
@@ -19,6 +20,7 @@ jobs:
           cd ios
           ID=$(xcrun simctl list devices available | grep "${{ matrix.device }}" | grep -oE '[0-9A-F-]{36}' | head -1)
           xcrun simctl list devices available | grep "$ID"
+          xcrun simctl bootstatus "$ID" -b | tail -3
           xcodebuild test -project Spellbook.xcodeproj -scheme Spellbook -destination "id=$ID" -resultBundlePath result.xcresult CODE_SIGNING_ALLOWED=NO | tail -60
           exit ${PIPESTATUS[0]}
       - name: Collect screenshots
