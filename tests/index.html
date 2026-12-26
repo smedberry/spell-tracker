@@ -89,6 +89,17 @@ eq('warlock has every wizard spell to level 6', L.size, R.DB.spells.filter(s => 
 w.known.vigilanteWarlock = ['fireball', 'finger-of-death']; const K = R.known(w, 'vigilanteWarlock'); eq('warlock known', [K.get('fireball').l, K.has('finger-of-death'), K.get('light').l, R.CL(w, 'vigilanteWarlock'), R.mode('vigilanteWarlock')], [3, false, 0, 20, 'prepared']);
 eq('cabalist list', R.classList(V('Cabalist', 20, st), 'vigilanteCabalist').length, R.DB.spells.filter(s => s.L.witch <= 6).length); eq('magical child list', R.classList(V('MagicalChild', 9, st), 'vigilanteMagicalChild').length, R.DB.spells.filter(s => s.L.summonerUnchained <= 6).length);
 const P = Object.keys(R.DB.grants.patron)[0], ps = R.DB.grants.patron[P], ab = ids(V('AvengingBeast', 20, st, { patron: P }), 'vigilanteAvengingBeast'); eq('avenging beast patron joins list', [ps.filter(x => x[1] <= 12).every(x => ab.has(x[0])), R.known(V('AvengingBeast', 20, st, { patron: P }), 'vigilanteAvengingBeast').size], [true, 0]); }
+// limits on spells known
+{ const lim = (c, l, o) => R.knownMax(mk(c, l, {}, o), c), T = (c, l, ids, o = {}) => R.tally(mk(c, l, {}, { known: { [c]: ids }, ...o }), c).map(t => [t.l, t.n, t.max, t.free]);
+eq('sorcerer 5 limit', lim('sorcerer', 5), [6, 4, 2]); eq('sorcerer 20 limit', lim('sorcerer', 20), [9, 5, 5, 4, 4, 4, 3, 3, 3, 3]); eq('bard 16 limit', lim('bard', 16), [6, 6, 6, 5, 5, 4, 2]);
+eq('bloodrager limits', [lim('bloodrager', 4), lim('bloodrager', 7), lim('bloodrager', 20)], [[null, 2], [null, 4, 2], [null, 6, 6, 6, 5]]); eq('medium limits', [lim('medium', 1), lim('medium', 4)], [[2], [4, 2]]);
+eq('occultist limits', [1, 2, 5, 6, 18].map(l => lim('occultist', l)), [[2, 2], [3, 3], [3, 3, 3], [4, 4, 4], [7, 7, 7, 7, 7, 7, 7]]);
+eq('unlimited classes', Object.keys(R.CLASSES).filter(c => R.mode(c) !== 'spontaneous').map(c => lim(c, 10)).every(x => x === null), true); eq('every limited class', Object.keys(R.CLASSES).filter(c => R.mode(c) === 'spontaneous').every(c => lim(c, 20).length >= 5), true);
+eq('allowance', lim('sorcerer', 5, { knownAdj: { sorcerer: { 2: 1 } } }), [6, 4, 3]); eq('saved before limits existed', lim('sorcerer', 5, { knownAdj: undefined }), [6, 4, 2]);
+eq('over', T('sorcerer', 5, ['light', 'scorching-ray', 'invisibility', 'web']), [[0, 1, 6, 0], [1, 0, 4, 0], [2, 3, 2, 0]]); eq('above castable level', T('sorcerer', 1, ['fireball']), [[0, 0, 4, 0], [1, 0, 2, 0], [3, 1, 0, 0]]);
+eq('oracle cure free, inflict counted', T('oracle', 4, ['cure-light-wounds', 'cure-moderate-wounds', 'inflict-light-wounds', 'bless']), [[0, 0, 6, 0], [1, 2, 3, 1], [2, 0, 1, 1]]);
+eq('oracle inflict free', T('oracle', 1, ['inflict-light-wounds', 'bless']), [[0, 0, 4, 0], [1, 1, 2, 1]]); eq('hunter summons free', T('hunter', 1, [R.DB.spells.find(s => s.n === "Summon Nature's Ally I").i]), [[0, 0, 4, 0], [1, 0, 2, 1]]);
+const B = Object.keys(R.DB.grants.bloodline).find(b => R.DB.by[R.DB.grants.bloodline[b][0][0]]?.L.sorcerer === 1), g = R.DB.grants.bloodline[B][0][0]; eq('bloodline spell free once gained', [T('sorcerer', 3, [g], { bloodline: B })[1], T('sorcerer', 1, [g], { bloodline: B })[1]], [[1, 0, 3, 1], [1, 1, 2, 0]]); }
 // missing spell levels are explained
 const ar = mk('arcanist', 5); eq('arcanist 5 int 10', R.gaps(ar), ['Arcanist spells of levels 1 to 2 need Intelligence 12 (10 + the spell level). It is 10 now.']);
 ar.stats.int = 18; eq('arcanist 5 no spells', R.gaps(ar), ['No Arcanist spells of levels 1 to 2 have been added yet. Add them under Spells known.']);

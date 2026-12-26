@@ -175,6 +175,28 @@ export function known(ch, c) {
   }
   return out;
 }
+/** Spells known allowed per spell level, or null for classes that can learn any number. */
+export function knownMax(ch, c) {
+  const k = CLASSES[c], L = castLevel(ch, c); if (mode(c) !== 'spontaneous' || k.whole || !L) return null;
+  const row = DB.slots[k.t].prep[L - 1], imp = L < 2 ? 2 : 3 + Math.floor((L - 2) / 4); // occultists: one of each level per implement school
+  return row.map((n, l) => l === 0 && k.no0 ? null : Math.max(0, (c === 'occultist' ? imp : n) + (ch.knownAdj?.[c]?.[l] || 0)));
+}
+/** Chosen spells the class gets on top of its limit: a function from spell to true/false. */
+export function freeKnown(ch, c, ids = ch.known?.[c] || []) {
+  const k = CLASSES[c], L = castLevel(ch, c), G = DB.grants, got = new Set();
+  if (k.bloodline) for (const [i, l] of G.bloodline[ch.bloodline] || []) if (L >= 2 * l + 1) got.add(i);
+  if (k.mystery) for (const [i, l] of G.mystery[ch.mystery] || []) if (L >= l) got.add(i);
+  const n = p => ids.filter(i => DB.by[i]?.n.startsWith(p)).length;
+  const pre = c === 'oracle' ? (n('Inflict ') > n('Cure ') ? 'Inflict ' : 'Cure ') : c === 'hunter' || c === 'vigilanteAvengingBeast' ? "Summon Nature's Ally " : '';
+  return s => got.has(s.i) || !!pre && s.n.startsWith(pre);
+}
+/** Chosen spells against the limit: [{l, n, max, free}] per spell level, or null when there is no limit. */
+export function tally(ch, c, ids = ch.known?.[c] || []) {
+  const M = knownMax(ch, c); if (!M) return null;
+  const free = freeKnown(ch, c, ids), out = M.map((max, l) => max === null ? null : { l, n: 0, max, free: 0 });
+  for (const i of new Set(ids)) { const s = DB.by[i], l = s && levelIn(ch, c, s); if (l === undefined) continue; const t = out[l] ??= { l, n: 0, max: 0, free: 0 }; free(s) ? t.free++ : t.n++; }
+  return out.filter(Boolean);
+}
 const STAT = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
 /** Plain-language reasons why a class cannot use spell levels it should have. */
 export function gaps(ch) {
@@ -321,5 +343,5 @@ export function parsePCG(text) {
   return { ch, warn: [...new Set(warn)] };
 }
 export function blank() {
-  return { id: id(), name: '', align: '', stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, classes: [], known: {}, extra: {}, arch: {}, school: '', opp: [], oppEl: '', eased: '', domains: {}, bloodline: '', patron: '', mystery: '', spirit: '', meta: [], metaCustom: {}, focus: {}, elem: {}, dcBonus: 0, clAdj: {}, adj: {}, abilities: [], items: [], off: [], loadouts: [], day: newDay(), hist: [], pos: -1 };
+  return { id: id(), name: '', align: '', stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, classes: [], known: {}, knownAdj: {}, extra: {}, arch: {}, school: '', opp: [], oppEl: '', eased: '', domains: {}, bloodline: '', patron: '', mystery: '', spirit: '', meta: [], metaCustom: {}, focus: {}, elem: {}, dcBonus: 0, clAdj: {}, adj: {}, abilities: [], items: [], off: [], loadouts: [], day: newDay(), hist: [], pos: -1 };
 }
