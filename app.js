@@ -35,10 +35,25 @@ function snack(t, a, fn) { clearTimeout(snackT); snackFn = fn; $('#snack').inner
 let onDlg = null;
 function show(title, body, buttons = [['CLOSE', 'close']], d = dlg) {
   d.innerHTML = `<h2>${esc(title)}</h2><div class="body">${body}</div><div class="foot">${buttons.map(([t, a, c]) => `<button class="btn ${c || ''}" data-act="${a}">${t}</button>`).join('')}</div>`;
-  if (!d.open) d.showModal(); d.querySelector('.body').scrollTop = 0;
+  if (!d.open) d.showModal(); d.querySelector('.body').scrollTop = 0; syncBack();
 }
 const close = () => { (dlg2.open ? dlg2 : dlg).close(); };
-for (const d of [dlg, dlg2]) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+for (const d of [dlg, dlg2]) { d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => syncBack()); }
+
+// ---- the phone's Back button ----
+// While something can be closed, one extra history entry catches Back; on the main screen Back leaves the app as usual.
+const deep = () => dlg.open || dlg2.open || view === 'edit' || (view === 'list' && !!cur());
+let backT, leaving = false;
+function syncBack() { if (native) return; clearTimeout(backT); backT = setTimeout(() => {
+  if (leaving) return; const held = !!history.state?.held;
+  if (deep() && !held) history.pushState({ held: 1 }, ''); else if (!deep() && held) { leaving = true; history.back(); } }, 30); }
+addEventListener('popstate', () => {
+  if (leaving) { leaving = false; syncBack(); return; }
+  if (history.state?.held) { syncBack(); return; }
+  if (dlg.open || dlg2.open) close(); else if (view === 'edit') A.eBack(); else if (view === 'list' && cur()) { view = 'track'; render(); }
+  syncBack(); });
+let installer = null; // Android and desktop browsers offer this when the app can be installed
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; }); addEventListener('appinstalled', () => { installer = null; snack('Installed. Open it from your apps.'); });
 let menuFns = [];
 function menu(title, items) { menuFns = items.map(i => i[1]); show(title, items.map((i, n) => `<button class="item" data-act="menu" data-n="${n}"><span>${esc(i[0])}${i[2] ? `<small>${esc(i[2])}</small>` : ''}</span></button>`).join('')); }
 function confirmBox(title, text, yes, fn) { onDlg = fn; show(title, `<p>${esc(text)}</p>`, [['CANCEL', 'close'], [yes, 'ok', 'a']]); }
@@ -329,7 +344,7 @@ const A = {
   eSave: saveDraft, eBack: () => { const leave = () => { draft = null; view = cur() && st.cur ? 'track' : 'list'; render(); }; dirty ? confirmBox('Discard changes?', 'You have changes that are not saved.', 'DISCARD', leave) : leave(); },
 };
 const spellArgs = e => ({ c: e.c, i: e.i, l: +e.l, b: +(e.b ?? e.l), p: e.p, h: e.h, s: !!e.s, m: e.p ? byId(cur().day.prep, e.p).m : e.h ? byId(cur().day.prep, e.h).m : [] });
-const common = () => [[st.light ? 'Use dark theme' : 'Use light theme', () => { st.light = !st.light; save(); render(); }], [`Casting time passes automatically: ${st.passTime ? 'on' : 'off'}`, () => { st.passTime = !st.passTime; save(); snack('Casting ' + (st.passTime ? 'now' : 'no longer') + ' advances time'); }, 'Shortens other active spells by the casting time'], ['Export all characters', () => st.chars.length ? share(st.chars) : snack('No characters yet')], ['Import a file', () => readFile(importText), 'Backup (.json) or PCGen (.pcg)'], ['About and offline status', () => { about(); return false; }]];
+const common = () => [...(installer ? [['Install app', () => { const p = installer; installer = null; p.prompt(); }, 'Adds Spellbook to your apps. Works offline']] : []), [st.light ? 'Use dark theme' : 'Use light theme', () => { st.light = !st.light; save(); render(); }], [`Casting time passes automatically: ${st.passTime ? 'on' : 'off'}`, () => { st.passTime = !st.passTime; save(); snack('Casting ' + (st.passTime ? 'now' : 'no longer') + ' advances time'); }, 'Shortens other active spells by the casting time'], ['Export all characters', () => st.chars.length ? share(st.chars) : snack('No characters yet')], ['Import a file', () => readFile(importText), 'Backup (.json) or PCGen (.pcg)'], ['About and offline status', () => { about(); return false; }]];
 document.addEventListener('click', e => { const p = e.target.closest('header [data-chip]'); if (p) { flip(fl, p); render(); return; }
   const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const act = b.dataset.act;
   if (act.startsWith('aon:')) return void window.open('https://aonprd.com/SpellDisplay.aspx?ItemName=' + encodeURIComponent(R.DB.by[act.slice(4)].n), '_blank', 'noopener');
@@ -350,6 +365,7 @@ export function render() {
   app.querySelectorAll('.chips').forEach((c, i) => { c.scrollLeft = cx[i] || 0; });
   if (adv && $('#adv')) { $('#adv').value = adv; $('#advu').value = au; }
   if (f !== null && $('#filter')) { const i = $('#filter'); if (raw !== undefined) i.value = raw; i.focus(); i.setSelectionRange(f, f); }
+  syncBack();
 }
 async function start() {
   try { const [s, t] = await Promise.all(['spells', 'tables'].map(async n => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw Error(r.status); return r.json(); })); R.loadDB(s, t); }
