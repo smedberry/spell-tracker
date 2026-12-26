@@ -237,7 +237,13 @@ export function importText(t) {
   const { ch, warn } = R.parsePCG(t); edit(ch); dirty = true;
   show('Imported from PCGen', `<p>Check the details, then save.</p>${warn.length ? `<p>These need your attention:</p><ul>${warn.slice(0, 40).map(w => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}`);
 }
-const about = () => show('About', `<p>Spellbook Tracker is a personal, unofficial tool. It is not published, endorsed or approved by Paizo Inc., and it contains no code or artwork from Spell Tracker by Caster Level Limited.</p><p>Spell rules text is Open Game Content under the Open Game License 1.0a. Spell data comes from the Foundry VTT Pathfinder 1e system (GPLv3) and the Pathfinder Community spell sheet.</p><p><a class="a" href="OGL.txt" target="_blank" rel="noopener">Read the Open Game License</a></p><p>Your characters are stored only on this device. Export a backup now and then.</p>`);
+let swErr = '';
+async function about() {
+  let off = 'Not ready yet. Stay online for a minute, then look here again.';
+  try { for (const k of await caches.keys()) if (k.startsWith('spellbook-') && await (await caches.open(k)).match('data/rules.json')) off = `Ready (${k.slice(10)}). The app works without a connection.`; } catch { off = 'This browser does not allow it.'; }
+  if (off[0] === 'N' && swErr) off = 'Could not be saved: ' + swErr;
+  show('About', `<p><b>Offline copy:</b> ${esc(off)}</p><p>Spellbook Tracker is a personal, unofficial tool. It is not published, endorsed or approved by Paizo Inc., and it contains no code or artwork from Spell Tracker by Caster Level Limited.</p><p>Spell rules text is Open Game Content under the Open Game License 1.0a. Spell data comes from the Foundry VTT Pathfinder 1e system (GPLv3) and the Pathfinder Community spell sheet.</p><p><a class="a" href="OGL.txt" target="_blank" rel="noopener">Read the Open Game License</a></p><p>Your characters are stored only on this device. Export a backup now and then.</p>`);
+}
 
 // ---- actions ----
 const byId = (a, i) => a.find(x => x.id === i);
@@ -278,7 +284,7 @@ const A = {
   eSave: saveDraft, eBack: () => { const leave = () => { draft = null; view = cur() && st.cur ? 'track' : 'list'; render(); }; dirty ? confirmBox('Discard changes?', 'You have changes that are not saved.', 'DISCARD', leave) : leave(); },
 };
 const spellArgs = e => ({ c: e.c, i: e.i, l: +e.l, b: +(e.b ?? e.l), p: e.p, h: e.h, s: !!e.s, m: e.p ? byId(cur().day.prep, e.p).m : e.h ? byId(cur().day.prep, e.h).m : [] });
-const common = () => [[st.light ? 'Use dark theme' : 'Use light theme', () => { st.light = !st.light; save(); render(); }], [`Casting time passes automatically: ${st.passTime ? 'on' : 'off'}`, () => { st.passTime = !st.passTime; save(); snack('Casting ' + (st.passTime ? 'now' : 'no longer') + ' advances time'); }, 'Shortens other active spells by the casting time'], ['Export all characters', () => st.chars.length ? share(st.chars) : snack('No characters yet')], ['Import a file', () => readFile(importText), 'Backup (.json) or PCGen (.pcg)'], ['About and licences', () => { about(); }]];
+const common = () => [[st.light ? 'Use dark theme' : 'Use light theme', () => { st.light = !st.light; save(); render(); }], [`Casting time passes automatically: ${st.passTime ? 'on' : 'off'}`, () => { st.passTime = !st.passTime; save(); snack('Casting ' + (st.passTime ? 'now' : 'no longer') + ' advances time'); }, 'Shortens other active spells by the casting time'], ['Export all characters', () => st.chars.length ? share(st.chars) : snack('No characters yet')], ['Import a file', () => readFile(importText), 'Backup (.json) or PCGen (.pcg)'], ['About and offline status', () => { about(); return false; }]];
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (!b || b.disabled) return; const act = b.dataset.act;
   if (act.startsWith('aon:')) return void window.open('https://aonprd.com/SpellDisplay.aspx?ItemName=' + encodeURIComponent(R.DB.by[act.slice(4)].n), '_blank', 'noopener');
   const [a, x] = act.split(':'); (A[a] || ed[a])?.(x ?? b.dataset); });
@@ -301,6 +307,6 @@ async function start() {
   try { const [s, t] = await Promise.all(['spells', 'tables'].map(async n => { const r = await fetch(`data/${n}.json`); if (!r.ok) throw Error(r.status); return r.json(); })); R.loadDB(s, t); }
   catch { app.innerHTML = '<p class="empty">The spell list could not be loaded. Check your connection and reopen the app.</p>'; return; }
   if (cur()) view = 'track'; render();
-  if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('controllerchange', () => had && snack('A new version is ready', 'RELOAD', () => location.reload())); }
+  if ('serviceWorker' in navigator) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(e => { swErr = e.message; }); navigator.serviceWorker.addEventListener('controllerchange', () => had && snack('A new version is ready', 'RELOAD', () => location.reload())); }
 }
 start();
