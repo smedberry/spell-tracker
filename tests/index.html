@@ -1,0 +1,57 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Rules tests</title><pre id="o">running</pre><script type="module">
+import * as R from '../rules.js';
+const j = async f => (await fetch(f)).json(); R.loadDB(await j('../data/spells.json'), await j('../data/tables.json')); const rules = await j('../data/rules.json');
+let ok = 0; const bad = []; const eq = (n, a, b) => JSON.stringify(a) === JSON.stringify(b) ? ok++ : bad.push(`${n}: got ${JSON.stringify(a)}, expected ${JSON.stringify(b)}`);
+const mk = (c, l, st = {}, o = {}) => { const h = R.blank(); Object.assign(h.stats, st); h.classes = [{ c, l }]; return Object.assign(h, o); };
+const tot = (h, c, f = R.slots) => f(h, c).map(s => s && (s.n === Infinity ? 99 : s.n + s.x));
+// slots (Core/ACG tables + ability bonus)
+eq('wizard 10 int 21 specialist', tot(mk('wizard', 10, { int: 21 }, { school: 'Transmutation' }), 'wizard'), [4, 7, 6, 5, 5, 4]);
+eq('wizard 10 int 21 universalist', tot(mk('wizard', 10, { int: 21 }), 'wizard'), [4, 6, 5, 4, 4, 3]);
+eq('sorcerer 9 cha 20', tot(mk('sorcerer', 9, { cha: 20 }), 'sorcerer'), [99, 8, 7, 7, 5]);
+eq('cleric 3 wis 18 domains', tot(mk('cleric', 3, { wis: 18 }, { domains: { cleric: ['Sun'] } }), 'cleric'), [4, 4, 3]);
+eq('paladin 4 cha 14 (0 + bonus)', tot(mk('paladin', 4, { cha: 14 }), 'paladin'), [null, 1]);
+eq('paladin 4 cha 10 needs 11', tot(mk('paladin', 4, { cha: 10 }), 'paladin'), [null, 0]);
+eq('ranger 3 none', tot(mk('ranger', 3, { wis: 14 }), 'ranger'), [null]);
+eq('bard 7 cha 18', tot(mk('bard', 7, { cha: 18 }), 'bard'), [99, 5, 4, 2]);
+eq('arcanist 6 int 18 cast', tot(mk('arcanist', 6, { int: 18 }), 'arcanist'), [7, 5, 5, 3]);
+eq('arcanist 6 int 18 prepare', tot(mk('arcanist', 6, { int: 18 }), 'arcanist', R.prepSlots), [7, 4, 2, 1]);
+eq('alchemist has no level 0', tot(mk('alchemist', 1, { int: 16 }), 'alchemist'), [null, 2]);
+eq('low int blocks level', tot(mk('wizard', 5, { int: 12 }), 'wizard'), [4, 4, 2, 0]);
+eq('adjustment', tot(mk('wizard', 1, { int: 10 + 1 }, { adj: { wizard: { 1: 2 } } }), 'wizard'), [3, 3]);
+eq('bonus spells mod 9', [1, 2, 5, 9].map(s => R.bonusSpells(9, s)), [3, 2, 2, 1]);
+// prestige + caster level
+const at = mk('sorcerer', 4, { cha: 18 }); at.classes.push({ p: 'Arcane Trickster', l: 9, gain: R.prestigeGain('Arcane Trickster', 9), adv: ['sorcerer'] }); eq('sorc 4 / AT 9 CL', R.CL(at, 'sorcerer'), 13);
+eq('eldritch knight 5', R.prestigeGain('Eldritch Knight', 5), 4); eq('dragon disciple 9', R.prestigeGain('Dragon Disciple', 9), 6);
+eq('paladin 7 CL', R.CL(mk('paladin', 7), 'paladin'), 4);
+// durations
+const D = (n, cl, m) => R.duration(R.DB.by[n], cl, m); eq('haste 10', D('haste', 10), 10); eq('extended haste', D('haste', 10, ['Extend Spell']), 20); eq('mage armor 5', R.fmt(D('mage-armor', 5)), '5 hours'); eq('barkskin 6', D('barkskin', 6), 600); eq('fireball', D('fireball', 5), 'inst'); eq('permanency', D('permanency', 9), null);
+eq('fmt', R.fmt(5996), '9 hours, 59 minutes, 6 rounds'); eq('expr', R.evalExpr('1+2*floor(cl/3)', 10), 7); eq('expr min', R.evalExpr('min(5,cl)*2', 9), 10);
+eq('every duration evaluates', R.DB.spells.filter(s => s.df && !(D(s.i, 7) > 0)).map(s => s.n), []);
+eq('casting time SM', R.castRounds(R.DB.by['summon-monster-iii']), 1); eq('swift', R.castRounds(R.DB.by['feather-fall']), 0); eq('quickened', R.castRounds(R.DB.by.haste, ['Quicken Spell']), 0);
+// DCs
+const w = mk('wizard', 10, { int: 21 }, { focus: { Conjuration: 1 } }); eq('stinking cloud DC with focus', R.DC(w, 'wizard', R.DB.by['stinking-cloud'], 3), 19); eq('slow DC', R.DC(w, 'wizard', R.DB.by.slow, 3), 18);
+eq('heighten', R.effLevel(w, 3, ['Heighten Spell'], null, 5), 5); eq('heighten+extend', R.effLevel(w, 3, ['Heighten Spell', 'Extend Spell'], null, 5), 4); eq('empower slot', R.slotLevel(w, 3, ['Empower Spell']), 5); eq('rod is free', R.slotLevel(w, 3, ['Empower Spell'], 'Empower Spell'), 3);
+// preparing
+const p = (h, c, i, l, e, k = 1) => { const y = R.canPrepare(h, h.day, c, l, e, k); if (y) h.day.prep.push({ id: R.id(), i, c, l, sl: l, m: [], k, q: e.q ? 1 : 0, only: e.only ? 1 : 0, used: 0 }); return y; };
+const s1 = mk('wizard', 1, { int: 11 }, { school: 'Evocation', opp: ['Necromancy', 'Illusion'], known: { wizard: ['magic-missile', 'mage-armor', 'color-spray'] } }), K = R.known(s1, 'wizard');
+eq('first ordinary', p(s1, 'wizard', 'mage-armor', 1, K.get('mage-armor')), true); eq('second needs school', p(s1, 'wizard', 'mage-armor', 1, K.get('mage-armor')), false); eq('school slot', p(s1, 'wizard', 'magic-missile', 1, K.get('magic-missile')), true); eq('full', p(s1, 'wizard', 'magic-missile', 1, K.get('magic-missile')), false);
+const s2 = mk('wizard', 3, { int: 13 }, { school: 'Evocation', opp: ['Illusion'], known: { wizard: ['color-spray'] } }); eq('opposed costs 2', [p(s2, 'wizard', 'color-spray', 1, R.known(s2, 'wizard').get('color-spray'), 2), R.preparable(s2, s2.day, 'wizard')[1]], [true, 2]);
+eq('cantrip once', [p(s2, 'wizard', 'light', 0, { i: 'light', l: 0 }), p(s2, 'wizard', 'light', 0, { i: 'light', l: 0 })], [true, false]);
+const cl = mk('cleric', 5, { wis: 16 }, { align: 'Lawful Good', domains: { cleric: ['Fire'] } }), CK = R.known(cl, 'cleric'); eq('domain-only fireball', CK.get('fireball')?.only, 1); eq('LG cleric no unholy blight', [...R.classList(cl, 'cleric')].some(s => s.ds?.includes('evil')), false);
+eq('one domain slot', [p(cl, 'cleric', 'fireball', 3, CK.get('fireball')), p(cl, 'cleric', 'fireball', 3, CK.get('fireball'))], [true, false]);
+// grants
+const so = mk('sorcerer', 7, { cha: 18 }, { bloodline: 'Draconic' }), ks = R.known(so, 'sorcerer'); eq('draconic 3,5,7', [...ks.values()].map(e => [e.i, e.l]), [['mage-armor', 1], ['resist-energy', 2], ['fly', 3]]);
+eq('oracle flame 4', [...R.known(mk('oracle', 4, {}, { mystery: 'Flame' }), 'oracle').values()].map(e => e.l), [1, 2]);
+eq('witch cantrips', R.known(mk('witch', 1), 'witch').size > 8, true);
+// day
+const d = R.newDay(); R.begin(d, R.DB.by.haste, 5, [], true); R.begin(d, R.DB.by['summon-monster-iii'], 5, [], true); eq('haste lost a round to casting', d.active.map(a => a.rem), [5, 4]); eq('expire', [R.advance(d, 4), d.active.length], [['Haste'], 1]);
+// every id in tables exists; every spell has rules
+eq('grant ids', Object.values(R.DB.grants).flatMap(g => Object.values(g).flat()).filter(([i]) => !R.DB.by[i]).length, 0); eq('rules text', R.DB.spells.filter(s => !rules[s.i]).length, 0);
+eq('no scripts in rules', Object.values(rules).filter(r => /<(?!\/?(p|i|em|b|strong|table|tbody|thead|tr|td|th|ul|ol|li|br|h2|sup|caption)( colspan="\d+")?>)[a-z\/]/i.test(r)).length, 0);
+for (const c in R.CLASSES) { eq(c + ' has spells', R.classList(mk(c, 20), c).length > 40, true); for (let l = 1; l <= 20; l++) { const h = mk(c, l, { int: 30, wis: 30, cha: 30 }); R.remaining(h, h.day, c); R.preparable(h, h.day, c); R.known(h, c); } }
+// PCGen
+// Sample files are not in the repository: copy pf_Cleric.pcg from PCGen's test suite into this folder to run this check.
+const pcg = await fetch('pf_Cleric.pcg'); let note = 'PCGen check skipped (no sample file)';
+if (pcg.ok) { const P = R.parsePCG(await pcg.text()); note = 'PCGen check ran'; eq('pcg cleric', [P.ch.name, P.ch.align, P.ch.stats.wis, P.ch.classes, P.ch.domains.cleric], ['PFRPG Cleric', 'Neutral Good', 18, [{ c: 'cleric', l: 3 }], ['Glory', 'Sun']]); }
+document.querySelector('#o').textContent = `${ok} passed, ${bad.length} failed\n${bad.join('\n')}\n${note}`; document.title = 'done';
+</script>
