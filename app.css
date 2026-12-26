@@ -23,9 +23,7 @@ header{background:var(--bar);padding:env(safe-area-inset-top) max(8px,env(safe-a
 .chips b{font-size:13px;font-weight:500;color:var(--dim);flex:none;min-width:46px}
 .chip{flex:none;min-width:40px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:18px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:#fff}
-.lvh{position:sticky;top:var(--pf,0);display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:8px 0;text-align:left;background:var(--card);border-bottom:1px solid var(--line);font-size:15px;font-weight:500}
-.lvh span:first-child{flex:1}
-.lvh svg{width:22px;fill:currentColor}
+.tally{display:flex;align-items:center;justify-content:space-between;padding:4px 0;font-weight:500}
 .over{color:var(--acc)}
 .pf{position:sticky;top:-4px;z-index:1;background:var(--card);padding:4px 0}
 .pf .chips{padding:4px 0}
