@@ -1,7 +1,7 @@
 // Pathfinder 1e spellcasting rules. Pure functions: no DOM, no storage.
 export const DB = { spells: [], by: {}, slots: {}, grants: {} };
 export function loadDB(spells, tables) {
-  DB.spells = spells; DB.slots = tables.slots; DB.grants = tables.grants; DB.by = {};
+  DB.spells = spells; DB.slots = tables.slots; DB.grants = tables.grants; DB.elements = tables.elements; DB.by = {};
   for (const s of spells) DB.by[s.i] = s;
 }
 // ab: casting stat, t: slot table, whole: knows the entire class list, c0: gets every cantrip, off: caster level offset
@@ -56,6 +56,38 @@ export function passes(q, x, chips) {
   return q.words.every(w => SCHOOLS.some(s => s.toLowerCase() === w) ? x.sc?.toLowerCase() === w || x.n.toLowerCase().includes(w) : t.includes(w));
 }
 export const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
+/** Elemental schools and the elements that can oppose each (first is the usual one; the others belong to the five-element variant). */
+export const ELEM = { Air: ['Earth'], Earth: ['Air', 'Wood'], Fire: ['Water'], Water: ['Fire', 'Earth'], Metal: ['Fire'], Wood: ['Metal'], Void: ['Air', 'Earth', 'Fire', 'Water'], Aether: ['Air', 'Earth', 'Fire', 'Water'] };
+/** Thassilonian schools: the sin, and the two prohibited schools. */
+export const SINS = { Abjuration: ['Envy', 'Evocation', 'Necromancy'], Conjuration: ['Sloth', 'Evocation', 'Illusion'], Enchantment: ['Lust', 'Necromancy', 'Transmutation'], Evocation: ['Wrath', 'Abjuration', 'Conjuration'], Illusion: ['Pride', 'Conjuration', 'Transmutation'], Necromancy: ['Gluttony', 'Abjuration', 'Enchantment'], Transmutation: ['Greed', 'Enchantment', 'Illusion'] };
+/** Archetypes that change favored or opposition schools. none: no favored school; only: allowed schools; must: school is required;
+ * opp: fixed number of opposition schools; plus: additional ones; not: schools that cannot be opposed; cant: cantrips replaced; thas: Thassilonian. */
+export const ARCH = {
+  wizard: {
+    'Arcanamirium Crafter': { none: 1, d: 'Universalist only' }, 'Arcane Bomber': { none: 1, opp: 4, cant: 1, d: 'No favored school, four opposition schools, no cantrips' },
+    'Arcane Physician': { none: 1, d: 'No favored school' }, 'Arcane Warden': { none: 1, d: 'Universalist only' },
+    'Egorian Academy Infernal Binder': { only: ['Conjuration'], must: 1, d: 'Conjuration specialist' }, 'Exploiter Wizard': { none: 1, d: 'No favored school' },
+    'Familiar Adept': { plus: 1, d: 'One additional opposition school' }, 'First World Caller': { none: 1, d: 'No favored school' },
+    'Hallowed Necromancer': { only: ['Necromancy'], must: 1, d: 'Necromancy specialist' }, 'Mage of the Veil': { only: ['Illusion'], must: 1, d: 'Illusion specialist' },
+    'Pact Wizard (Familiar Folio)': { plus: 1, not: ['Conjuration'], d: 'One additional opposition school, never conjuration' }, 'Poleiheira Adherent': { none: 1, d: 'No favored school' },
+    'Runesage': { thas: 1, d: 'Universalist; works like a Thassilonian specialist in the school of the runic focus' }, 'Scroll Scholar': { only: ['Divination'], less: 1, d: 'Divination or universalist, one fewer 4th-level slot from level 10' },
+    'Siege Mage': { none: 1, opp: 3, cant: 1, d: 'No favored school, three opposition schools, no cantrips' }, 'Spell Sage': { none: 1, d: 'No favored school' },
+    'Spellslinger': { none: 1, opp: 4, cant: 1, d: 'No favored school, four opposition schools, no cantrips' }, 'Spirit Binder': { not: ['Necromancy'], d: 'Necromancy cannot be opposed' },
+    'Spirit Whisperer': { none: 1, d: 'No favored school' }, 'Sword Binder': { none: 1, d: 'No favored school' },
+    'Thassilonian Specialist': { thas: 1, must: 1, d: 'Two bonus slots per level, two schools prohibited' }, 'Undead Master': { not: ['Necromancy'], d: 'Necromancy cannot be opposed' },
+    'Wind Listener': { not: ['Divination', 'Illusion'], d: 'Divination and illusion cannot be opposed' },
+  },
+  arcanist: { 'Elemental Master': { only: ['Air', 'Earth', 'Fire', 'Water'], must: 1, master: 1, d: 'One element, its opposite costs double' }, 'School Savant': { only: SCHOOLS, must: 1, d: 'A favored school and two opposition schools' } },
+};
+export const archOf = (ch, c) => ARCH[c]?.[ch.arch?.[c]] || (c === 'wizard' ? {} : { none: 1 });
+/** Favored schools the character may choose in class c. */
+export function schoolOptions(ch, c) { const a = archOf(ch, c); return !ARCH[c] || a.none ? [] : a.thas ? Object.keys(SINS) : a.only || [...SCHOOLS, ...Object.keys(ELEM)]; }
+export function schoolOf(ch, c) { const o = schoolOptions(ch, c); return o.includes(ch.school) ? ch.school : archOf(ch, c).must && o.length === 1 ? o[0] : ''; }
+/** How many ordinary opposition schools to choose. */
+export function oppCount(ch, c) { const a = archOf(ch, c), s = schoolOf(ch, c); return a.thas || !ARCH[c] ? 0 : (a.opp ?? (SCHOOLS.includes(s) ? 2 : 0)) + (a.plus || 0); }
+export function oppSchools(ch, c) { const a = archOf(ch, c), s = schoolOf(ch, c); return a.thas ? (SINS[s] || []).slice(1) : (ch.opp || []).filter(x => x !== s && !a.not?.includes(x)).slice(0, oppCount(ch, c)); }
+export function oppElements(ch, c) { const o = ELEM[schoolOf(ch, c)] || []; return archOf(ch, c).master ? o.slice(0, 1) : o; }
+export function oppElement(ch, c) { const o = oppElements(ch, c); return o.includes(ch.oppEl) ? ch.oppEl : o.length < 4 ? o[0] || '' : ''; }
 export const ELEMENTS = ['acid', 'cold', 'electricity', 'fire'];
 export const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
 export const META = { 'Bouncing Spell': 1, 'Burning Spell': 2, 'Concussive Spell': 2, 'Dazing Spell': 3, 'Disruptive Spell': 1, 'Echoing Spell': 3, 'Ectoplasmic Spell': 1, 'Elemental Spell': 1, 'Empower Spell': 2, 'Enlarge Spell': 1, 'Extend Spell': 1, 'Flaring Spell': 1, 'Focused Spell': 1, 'Heighten Spell': 0, 'Intensified Spell': 1, 'Lingering Spell': 1, 'Maximize Spell': 3, 'Merciful Spell': 0, 'Persistent Spell': 2, 'Piercing Spell': 1, 'Quicken Spell': 4, 'Reach Spell': 1, 'Rime Spell': 1, 'Selective Spell': 1, 'Sickening Spell': 2, 'Silent Spell': 1, 'Still Spell': 1, 'Thanatopic Spell': 2, 'Threnodic Spell': 2, 'Thundering Spell': 2, 'Toppling Spell': 1, 'Widen Spell': 3 };
@@ -79,25 +111,38 @@ export const bonusSpells = (m, s) => s > 0 && m >= s ? Math.floor((m - s) / 4) +
 export function slots(ch, c) {
   const k = CLASSES[c], L = castLevel(ch, c); if (!L) return [];
   const T = DB.slots[k.t], row = T.cast[L - 1], prep = T.prep[L - 1], md = mode(c), m = mod(abil(ch, c)), adj = (ch.adj || {})[c] || {};
-  const extra = (k.domains && (ch.domains?.[c] || []).length) || (k.schools && ch.school) || (k.spirit && ch.spirit) ? 1 : 0;
+  const a = archOf(ch, c), extra = md === 'prepared' && schoolOf(ch, c) ? (a.thas ? 2 : 1) : (k.domains && (ch.domains?.[c] || []).length) || (k.spirit && ch.spirit) ? 1 : 0;
   return row.map((n, s) => {
-    if (s === 0) return k.no0 ? null : md === 'spontaneous' ? { n: Infinity, x: 0, inf: 1 } : { n: Math.max(0, prep[0] + (adj[0] || 0)), x: 0, inf: 1 };
+    if (s === 0) return k.no0 || a.cant ? null : md === 'spontaneous' ? { n: Infinity, x: 0, inf: 1 } : { n: Math.max(0, prep[0] + (adj[0] || 0)), x: 0, inf: 1 };
     const ok = abil(ch, c) >= 10 + s;
-    return { n: ok ? Math.max(0, n + bonusSpells(m, s) + (adj[s] || 0)) : 0, x: ok ? extra : 0 };
+    return { n: ok ? Math.max(0, n + bonusSpells(m, s) + (adj[s] || 0) - (a.less && s === 4 && L >= 10 ? 1 : 0)) : 0, x: ok ? extra : 0 };
   });
 }
 /** Arcanists prepare a separate number of spells from the slots they cast with. */
 export function prepSlots(ch, c) {
   const s = slots(ch, c); if (mode(c) !== 'hybrid') return CLASSES[c].spirit ? s.map(x => x && { ...x, x: 0 }) : s;
   const p = DB.slots[CLASSES[c].t].prep[castLevel(ch, c) - 1];
-  return s.map((x, l) => x && { n: l ? (abil(ch, c) >= 10 + l ? p[l] : 0) : x.n, x: 0 });
+  return s.map((x, l) => x && { n: l ? (abil(ch, c) >= 10 + l ? p[l] : 0) : x.n, x: l && abil(ch, c) >= 10 + l && schoolOf(ch, c) ? 1 : 0 });
 }
 
 const OPP = { good: 'Evil', evil: 'Good', lawful: 'Chaotic', chaotic: 'Lawful' };
 export const sourceOn = (ch, s) => !ch.off?.length || s.src.some(x => !ch.off.includes(x));
 const alignOK = (ch, c, s) => !CLASSES[c].div || !(s.ds || []).some(d => OPP[d] && (ch.align || '').includes(OPP[d]));
-export const classList = (ch, c) => DB.spells.filter(s => s.L[c] !== undefined && sourceOn(ch, s) && alignOK(ch, c, s));
-export const opposed = (ch, c, s) => !!(CLASSES[c].schools && ch.school && (ch.opp || []).includes(s.s));
+/** Spell level in class c; some elemental schools add spells to the wizard list. */
+export const levelIn = (ch, c, s) => s.L[c] ?? (c === 'wizard' ? DB.elements.add[schoolOf(ch, c)]?.find(x => x[0] === s.i)?.[1] : undefined);
+export const banned = (ch, c, s) => !!archOf(ch, c).thas && oppSchools(ch, c).includes(s.s);
+export const classList = (ch, c) => DB.spells.filter(s => (s.L[c] !== undefined || c === 'wizard') && levelIn(ch, c, s) !== undefined && sourceOn(ch, s) && alignOK(ch, c, s) && !banned(ch, c, s));
+/** The opposition schools or element a spell belongs to. A spell on both the favored and opposed element's list is not opposed. */
+export function against(ch, c, s) {
+  if (!ARCH[c]) return [];
+  const out = oppSchools(ch, c).filter(x => x === s.s), el = oppElement(ch, c), own = DB.elements.list[schoolOf(ch, c)];
+  if (el && DB.elements.list[el].includes(s.i) && !own.includes(s.i)) out.push(el);
+  return out;
+}
+export const opposed = (ch, c, s) => against(ch, c, s).length > 0;
+/** Slots needed to prepare a spell at slot level l. Opposition Research (ch.eased) frees one school. */
+export const cost = (ch, c, s, l) => l && against(ch, c, s).some(x => c !== 'wizard' || x !== ch.eased) ? 2 : 1;
+const favored = (ch, c, s) => { const f = schoolOf(ch, c); return !ELEM[f] ? s.s === f : archOf(ch, c).master ? (s.ds || []).includes(f.toLowerCase()) : DB.elements.list[f].includes(s.i); };
 
 /** Spells a character has available in class c: Map id -> {i,l,only,q}. only = extra slot only, q = fits the extra slot. */
 export function known(ch, c) {
@@ -105,14 +150,16 @@ export function known(ch, c) {
   const add = (i, l, o = {}) => { if (DB.by[i] && (!out.has(i) || out.get(i).only)) out.set(i, { i, l, ...o }); };
   if (k.whole) for (const s of classList(ch, c)) add(s.i, s.L[c]);
   else {
-    if (k.c0) for (const s of classList(ch, c)) if (s.L[c] === 0 && !opposed(ch, c, s)) add(s.i, 0);
-    for (const i of ch.known?.[c] || []) if (DB.by[i]) add(i, DB.by[i].L[c] ?? 0);
+    const cant = archOf(ch, c).cant; // spellslingers and the like keep only these two, cast as 1st-level spells
+    if (cant) for (const i of ['detect-magic', 'read-magic']) add(i, 1);
+    else if (k.c0) for (const s of classList(ch, c)) if (levelIn(ch, c, s) === 0 && !opposed(ch, c, s)) add(s.i, 0);
+    for (const i of ch.known?.[c] || []) { const s = DB.by[i], l = s && levelIn(ch, c, s); if (l !== undefined && !(cant && l === 0) && !banned(ch, c, s)) add(i, l); }
   }
   for (const e of ch.extra?.[c] || []) add(e.i, e.l);
   if (k.bloodline) for (const [i, l] of G.bloodline[ch.bloodline] || []) if (L >= 2 * l + 1) add(i, l);
   if (k.mystery) for (const [i, l] of G.mystery[ch.mystery] || []) if (L >= l) add(i, l / 2);
   if (k.patron) for (const [i, l] of G.patron[ch.patron] || []) if (L >= l) add(i, l / 2);
-  if (k.schools && ch.school) for (const e of out.values()) if (e.l > 0 && (DB.by[e.i].s === ch.school)) e.q = 1;
+  if (schoolOf(ch, c)) for (const e of out.values()) if (e.l > 0 && favored(ch, c, DB.by[e.i])) e.q = 1;
   if (k.domains) for (const d of ch.domains?.[c] || []) for (const [i, l] of G.domain[d] || G.subdomain[d] || []) {
     const e = out.get(i); if (e && e.l === l) e.q = 1; else if (!e) add(i, l, { only: 1, q: 1 });
   }
@@ -145,6 +192,9 @@ export function canPrepare(ch, d, c, l, e, cost = 1) {
   const P = at(d, c, l); if (l === 0 && P.some(p => p.i === e.i)) return false;
   const sum = f => P.filter(f).reduce((a, p) => a + p.k, 0);
   const plain = sum(p => !p.q) + (e.q ? 0 : cost), all = sum(() => true) + cost, only = sum(p => p.only) + (e.only ? cost : 0);
+  if (archOf(ch, c).thas && all - S.n > 1) { // both bonus slots must hold the same spell
+    const n = {}; for (const p of [...P, { i: e.i, q: e.q }]) if (p.q) n[p.i] = (n[p.i] || 0) + 1; if (Math.max(0, ...Object.values(n)) < all - S.n) return false;
+  }
   return plain <= S.n && all <= S.n + S.x && only <= S.x;
 }
 export function remaining(ch, d, c) { // castable per level
@@ -216,7 +266,7 @@ export function suggestions(ch) {
     case 'investigator': add('Inspiration', h(L) + M('int')); break;
     case 'antipaladin': add('Smite Good', Math.ceil(L / 3)); if (L > 1) add('Touch of Corruption', h(L) + M('cha')); break;
     case 'paladin': add('Smite Evil', Math.ceil(L / 3)); if (L > 1) add('Lay on Hands', h(L) + M('cha')); break;
-    case 'arcanist': add('Arcane Reservoir', 3 + L, 'points'); break;
+    case 'arcanist': add('Arcane Reservoir', 3 + L, 'points'); if (ch.arch?.arcanist === 'School Savant' && schoolOf(ch, 'arcanist')) add(schoolOf(ch, 'arcanist') + ' school power', 3 + M('int')); break;
     case 'bard': add('Bardic Performance', 4 + M('cha') + 2 * (L - 1), 'rounds'); break;
     case 'skald': add('Raging Song', 3 + M('cha') + 2 * (L - 1), 'rounds'); break;
     case 'bloodrager': add('Bloodrage', 4 + M('con') + 2 * (L - 1), 'rounds'); break;
@@ -231,7 +281,7 @@ export function suggestions(ch) {
     case 'sorcerer': if (ch.bloodline) add(ch.bloodline + ' bloodline power', 3 + M('cha')); break;
     case 'summoner': case 'summonerUnchained': add('Summon Monster', 3 + M('cha')); break;
     case 'warpriest': add('Blessings', 3 + h(L)); if (L > 1) add('Fervor', h(L) + M('wis')); add('Sacred Weapon', L, 'rounds'); break;
-    case 'wizard': add(ch.school ? ch.school + ' school power' : 'Hand of the Apprentice', 3 + M('int')); break;
+    case 'wizard': { const s = schoolOf(ch, 'wizard'), a = archOf(ch, 'wizard'); if (s || !a.none) add(s && ch.arch?.wizard !== 'Runesage' ? s + ' school power' : 'Hand of the Apprentice', 3 + M('int')); break; }
   } }
   return out;
 }
@@ -261,5 +311,5 @@ export function parsePCG(text) {
   return { ch, warn: [...new Set(warn)] };
 }
 export function blank() {
-  return { id: id(), name: '', align: '', stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, classes: [], known: {}, extra: {}, school: '', opp: [], domains: {}, bloodline: '', patron: '', mystery: '', spirit: '', meta: [], metaCustom: {}, focus: {}, elem: {}, dcBonus: 0, clAdj: {}, adj: {}, abilities: [], items: [], off: [], loadouts: [], day: newDay(), hist: [], pos: -1 };
+  return { id: id(), name: '', align: '', stats: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, classes: [], known: {}, extra: {}, arch: {}, school: '', opp: [], oppEl: '', eased: '', domains: {}, bloodline: '', patron: '', mystery: '', spirit: '', meta: [], metaCustom: {}, focus: {}, elem: {}, dcBonus: 0, clAdj: {}, adj: {}, abilities: [], items: [], off: [], loadouts: [], day: newDay(), hist: [], pos: -1 };
 }

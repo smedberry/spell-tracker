@@ -59,6 +59,28 @@ eq('level chips', S('', [1, 2]).length, lvl([1, 2])); eq('school chip', S('', []
 eq('chips and text', [S('fire', [3], ['Evocation']).some(s => s.n === 'Fireball'), S('fire', [3], ['Evocation']).every(s => s.L.wizard === 3 && s.s === 'Evocation')], [true, true]);
 eq('typed level and school', S('level 3 evocation').every(s => s.L.wizard === 3 && (s.s === 'Evocation' || /evocation/i.test(s.n))), true);
 eq('items use plain text', [R.passes(R.parseFilter('level 5'), { n: 'Wand' }), R.passes(R.parseFilter('wand'), { n: 'Wand of X' })], [false, true]); }
+// archetypes and schools
+{ const W = (l, o = {}) => mk('wizard', l, { int: 18 }, { ...o, known: { wizard: R.DB.spells.filter(s => s.L.wizard > 0).map(s => s.i) } }), by = i => R.DB.by[i], day = () => R.newDay();
+const slotx = (h, c = 'wizard') => R.prepSlots(h, c).map(s => s && s.x), put = (h, d, i, l, c = 'wizard') => { const e = R.known(h, c).get(i), k = R.cost(h, c, by(i), l), ok = !!e && R.canPrepare(h, d, c, l, e, k); if (ok) d.prep.push({ id: R.id(), i, c, l, k, q: e.q ? 1 : 0, only: 0, m: [], used: 0 }); return ok; };
+const ss = W(5, { arch: { wizard: 'Spellslinger' }, school: 'Evocation', opp: ['Necromancy', 'Illusion', 'Enchantment', 'Divination'] });
+eq('spellslinger slots', [slotx(ss), R.schoolOf(ss, 'wizard'), R.oppCount(ss, 'wizard')], [[null, 0, 0, 0], '', 4]);
+eq('spellslinger costs', ['charm-person', 'fireball', 'true-strike'].map(i => R.cost(ss, 'wizard', by(i), 3)), [2, 1, 2]);
+eq('spellslinger cantrips', [R.known(ss, 'wizard').get('detect-magic').l, R.known(ss, 'wizard').get('read-magic').l, R.known(ss, 'wizard').has('light')], [1, 1, false]);
+eq('siege mage three, bomber four', ['Siege Mage', 'Arcane Bomber', 'Exploiter Wizard', 'Familiar Adept'].map(a => R.oppCount(W(5, { arch: { wizard: a } }), 'wizard')), [3, 4, 0, 1]);
+eq('familiar adept specialist', R.oppCount(W(5, { arch: { wizard: 'Familiar Adept' }, school: 'Evocation' }), 'wizard'), 3);
+eq('pact wizard cannot oppose conjuration', R.oppSchools(W(5, { arch: { wizard: 'Pact Wizard (Familiar Folio)' }, school: 'Evocation', opp: ['Conjuration', 'Illusion', 'Necromancy', 'Divination'] }), 'wizard'), ['Illusion', 'Necromancy', 'Divination']);
+eq('hallowed necromancer', R.schoolOf(W(5, { arch: { wizard: 'Hallowed Necromancer' } }), 'wizard'), 'Necromancy');
+eq('scroll scholar', [9, 10].map(l => R.slots(W(l, { arch: { wizard: 'Scroll Scholar' } }), 'wizard')[4].n - R.slots(W(l), 'wizard')[4].n), [0, -1]);
+const th = W(5, { arch: { wizard: 'Thassilonian Specialist' }, school: 'Evocation' }), T = R.known(th, 'wizard'); eq('thassilonian slots', slotx(th), [0, 2, 2, 2]);
+eq('thassilonian prohibited', [T.has('mage-armor'), T.has('shield'), T.has('fireball'), T.has('resistance'), T.has('light')], [false, false, true, false, true]);
+const d = day(); eq('thassilonian same spell twice', [put(th, d, 'haste', 3), put(th, d, 'haste', 3), put(th, d, 'haste', 3), put(th, d, 'fireball', 3), put(th, d, 'lightning-bolt', 3), put(th, d, 'fireball', 3), put(th, d, 'fireball', 3)], [true, true, false, true, false, true, false]);
+const fi = W(5, { school: 'Fire' }); eq('fire elementalist', [R.oppElement(fi, 'wizard'), slotx(fi), ['hydraulic-push', 'burning-hands', 'resist-energy'].map(i => R.cost(fi, 'wizard', by(i), 1)), R.known(fi, 'wizard').get('fireball').q], ['Water', [0, 1, 1, 1], [2, 1, 1], 1]);
+const wo = W(5, { school: 'Wood' }); wo.known.wizard.push('entangle'); eq('wood adds spells', [R.known(wo, 'wizard').get('entangle').l, R.known({ ...wo, school: 'Fire' }, 'wizard').has('entangle'), R.oppElement(wo, 'wizard')], [2, false, 'Metal']);
+eq('five elements', R.oppElement(W(5, { school: 'Water', oppEl: 'Earth' }), 'wizard'), 'Earth'); eq('void must choose', R.oppElement(W(5, { school: 'Void' }), 'wizard'), '');
+eq('opposition research', R.cost(W(9, { school: 'Evocation', opp: ['Necromancy', 'Illusion'], eased: 'Illusion' }), 'wizard', by('invisibility'), 2), 1);
+const sv = mk('arcanist', 5, { int: 18 }, { arch: { arcanist: 'School Savant' }, school: 'Evocation', opp: ['Necromancy', 'Enchantment'] }); eq('school savant', [slotx(sv, 'arcanist'), R.slots(sv, 'arcanist').map(s => s.x), R.cost(sv, 'arcanist', by('charm-person'), 1), R.cost({ ...sv, arch: {} }, 'arcanist', by('charm-person'), 1)], [[0, 1, 1], [0, 0, 0], 2, 1]);
+eq('elemental master', [R.oppElement({ ...sv, arch: { arcanist: 'Elemental Master' }, school: 'Fire' }, 'arcanist'), R.cost({ ...sv, arch: { arcanist: 'Elemental Master' }, school: 'Fire' }, 'arcanist', by('hydraulic-push'), 1)], ['Water', 2]);
+eq('plain specialist unchanged', [slotx(W(5, { school: 'Evocation', opp: ['Necromancy', 'Illusion'] })), R.cost(W(5, { school: 'Evocation', opp: ['Necromancy', 'Illusion'] }), 'wizard', by('invisibility'), 2), slotx(W(5))], [[0, 1, 1, 1], 2, [0, 0, 0, 0]]); }
 // missing spell levels are explained
 const ar = mk('arcanist', 5); eq('arcanist 5 int 10', R.gaps(ar), ['Arcanist spells of levels 1 to 2 need Intelligence 12 (10 + the spell level). It is 10 now.']);
 ar.stats.int = 18; eq('arcanist 5 no spells', R.gaps(ar), ['No Arcanist spells of levels 1 to 2 have been added yet. Add them under Spells known.']);

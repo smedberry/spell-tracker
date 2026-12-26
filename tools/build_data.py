@@ -138,7 +138,7 @@ def table(section, typ, scale):
     assert len(t) == 20, (section, typ, scale); return t
 tables = {'%s-%s' % (t, s): dict(cast=table('castsPerDay', t, s), prep=table('spellsPreparedPerDay', t, s)) for t, s in (('prepared', 'high'), ('prepared', 'med'), ('prepared', 'low'), ('spontaneous', 'high'), ('spontaneous', 'med'), ('spontaneous', 'low'), ('hybrid', 'high'), ('npc', 'med'))}
 dump = lambda o, n: (out/n).write_text(json.dumps(o, ensure_ascii=False, separators=(',', ':')), encoding='utf8')
-dump(spells, 'spells.json'); dump(rules, 'rules.json'); dump(dict(slots=tables, grants=grants), 'tables.json')
+dump(spells, 'spells.json'); dump(rules, 'rules.json'); dump(dict(slots=tables, grants=grants, elements=json.load(open(Path(__file__).with_name('elements.json'), encoding='utf8'))), 'tables.json')
 print(len(spells), 'spells;', {k: len(v) for k, v in grants.items()}, 'unmatched grants', len(missing), missing[:40])
 print('no countdown', len(unparsed), unparsed[::6][:45]); print({p.name: p.stat().st_size for p in out.glob('*.json')})
 print({k: (len(v), v) for k, v in list(grants['mystery'].items())[:2]}); print({k: len(v) for k, v in grants['patron'].items() if len(v) != 9}); print({k: len(v) for m in ('mystery', 'spirit') for k, v in grants[m].items() if len(v) != 9})

@@ -42,4 +42,5 @@ Open Game License v 1.0 Copyright 2000, Wizards of the Coast, Inc.
 System Reference Document Copyright 2000-2003, Wizards of the Coast, Inc.; Authors Jonathan Tweet, Monte Cook, Skip Williams, Rich Baker, Andy Collins, David Noonan, Rich Redman, Bruce R. Cordell, John D. Rateliff, Thomas Reid, James Wyatt, based on original material by E. Gary Gygax and Dave Arneson.
 Foundry Virtual Tabletop © 2019, Foundry Gaming LLC
 Pathfinder Roleplaying Game Core Rulebook. Copyright 2009, Paizo Publishing, LLC; Author: Jason Bulmahn, based on material by Jonathan Tweet, Monte Cook, and Skip Williams.
+Elemental school spell lists, wizard archetypes and Thassilonian schools derive from the Advanced Player's Guide, Ultimate Magic, Ultimate Combat, Inner Sea Magic, Dragon Empires Primer, Elemental Master's Handbook and the other Pathfinder products that introduced them. Copyright Paizo Inc.
 Spell text also derives from the other Pathfinder Roleplaying Game products named in the Source line of each spell. Copyright Paizo Inc.
