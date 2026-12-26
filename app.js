@@ -55,7 +55,7 @@ function pick(title, opts, sel, fn, { multi = false, max = 0, note = '', count =
   onDlg = () => fn(multi ? [...S] : [...S][0]);
   show(title, `${note ? `<p class="sub">${esc(note)}</p>` : ''}${opts.length > 10 || count ? `<div class="pf"><input class="in" style="width:100%" type="search" placeholder="Filter" aria-label="Filter">${levels.length ? chips(levels, F) : ''}${count ? '<div class="tally"><span role="status"></span><button type="button" class="chip" data-on aria-pressed="false">Chosen only</button></div>' : ''}</div>` : ''}<div class="pl">${list()}</div>`, [['CANCEL', 'close'], ['DONE', 'ok', 'a']]);
   const b = dlg.querySelector('.body'), pl = b.querySelector('.pl');
-  const tally = () => { if (!count) return; const T = count([...S]).filter(x => !F.lv.size || F.lv.has(x.l)), sum = k => T.reduce((a, x) => a + x[k], 0), el = b.querySelector('.tally span'); el.textContent = `Spells Known ${sum('n')}/${sum('max')}`; el.classList.toggle('over', T.some(x => x.n > x.max)); };
+  const tally = () => { if (!count) return; const el = b.querySelector('.tally span'), t = F.lv.size && (count([...S]).find(x => F.lv.has(x.l)) || { n: 0, max: 0 }); el.textContent = t ? `Spells Known ${t.n}/${t.max}` : ''; el.classList.toggle('over', !!t && t.n > t.max); };
   tally(); b.querySelector('[data-chip=lv][aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   b.oninput = e => { if (e.target.type === 'search') { q = e.target.value; redraw(); } };
   b.onchange = e => { const v = e.target.value; if (e.target.type === 'radio') { S.clear(); S.add(v); } else if (e.target.type === 'checkbox') {
