@@ -55,13 +55,13 @@ function pick(title, opts, sel, fn, { multi = false, max = 0, note = '', count =
   onDlg = () => fn(multi ? [...S] : [...S][0]);
   show(title, `${note ? `<p class="sub">${esc(note)}</p>` : ''}${opts.length > 10 || count ? `<div class="pf"><input class="in" style="width:100%" type="search" placeholder="Filter" aria-label="Filter">${levels.length ? chips(levels, F) : ''}${count ? '<div class="tally"><span role="status"></span><button type="button" class="chip" data-on aria-pressed="false">Chosen only</button></div>' : ''}</div>` : ''}<div class="pl">${list()}</div>`, [['CANCEL', 'close'], ['DONE', 'ok', 'a']]);
   const b = dlg.querySelector('.body'), pl = b.querySelector('.pl');
-  const tally = () => { if (!count) return; const t = count([...S]).find(x => F.lv.has(x.l)) || { n: 0, max: 0 }, el = b.querySelector('.tally span'); el.textContent = `Spells Known ${t.n}/${t.max}`; el.classList.toggle('over', t.n > t.max); };
+  const tally = () => { if (!count) return; const T = count([...S]).filter(x => !F.lv.size || F.lv.has(x.l)), sum = k => T.reduce((a, x) => a + x[k], 0), el = b.querySelector('.tally span'); el.textContent = `Spells Known ${sum('n')}/${sum('max')}`; el.classList.toggle('over', T.some(x => x.n > x.max)); };
   tally(); b.querySelector('[data-chip=lv][aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   b.oninput = e => { if (e.target.type === 'search') { q = e.target.value; redraw(); } };
   b.onchange = e => { const v = e.target.value; if (e.target.type === 'radio') { S.clear(); S.add(v); } else if (e.target.type === 'checkbox') {
     if (e.target.checked && max && S.size >= max) { e.target.checked = false; snack(`Choose up to ${max}`); } else e.target.checked ? S.add(v) : S.delete(v); tally(); } };
   b.onclick = e => { const c = e.target.closest('[data-chip]'), on = e.target.closest('[data-on]'); if (on) { F.on = !F.on; on.setAttribute('aria-pressed', F.on); redraw(); } else if (c) {
-      if (c.dataset.chip === 'lv') { const v = +c.dataset.v, had = F.lv.has(v); F.lv.clear(); if (!had || count) F.lv.add(v); // one level at a time
+      if (c.dataset.chip === 'lv') { const v = +c.dataset.v, had = F.lv.has(v); F.lv.clear(); if (!had) F.lv.add(v); // one level at a time
         for (const x of b.querySelectorAll('[data-chip=lv]')) x.setAttribute('aria-pressed', F.lv.has(+x.dataset.v)); }
       else { flip(F, c); c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); }
       redraw(); } else if (e.target.closest('[data-more]')) { lim += 200; pl.innerHTML = list(); } };
