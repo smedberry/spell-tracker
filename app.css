@@ -18,6 +18,13 @@ header{background:var(--bar);padding:env(safe-area-inset-top) max(8px,env(safe-a
 .slots td{min-width:42px;text-align:center;padding:1px 4px}
 .slots .zero{color:var(--dim)}
 .filter{display:flex;align-items:center;gap:8px;padding:0 8px}
+.chips{display:flex;align-items:center;gap:6px;overflow-x:auto;padding:4px 8px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chips b{font-size:13px;font-weight:500;color:var(--dim);flex:none;min-width:46px}
+.chip{flex:none;min-width:40px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:18px;font-size:14px}
+.chip[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:#fff}
+.pf{position:sticky;top:-4px;z-index:1;background:var(--card);padding:4px 0}
+.pf .chips{padding:4px 0}
 .filter svg{width:20px;fill:var(--dim);flex:none}
 .filter input{flex:1;min-width:0;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;outline-offset:2px}
 main{flex:1;display:flex;min-height:0;padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}

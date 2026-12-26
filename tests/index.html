@@ -50,6 +50,15 @@ eq('grant ids', Object.values(R.DB.grants).flatMap(g => Object.values(g).flat())
 eq('no scripts in rules', Object.values(rules).filter(r => /<(?!\/?(p|i|em|b|strong|table|tbody|thead|tr|td|th|ul|ol|li|br|h2|sup|caption)( colspan="\d+")?>)[a-z\/]/i.test(r)).length, 0);
 for (const c in R.CLASSES) { eq(c + ' has spells', R.classList(mk(c, 20), c).length > 40, true); for (let l = 1; l <= 20; l++) { const h = mk(c, l, { int: 30, wis: 30, cha: 30 }); R.remaining(h, h.day, c); R.preparable(h, h.day, c); R.known(h, c); } }
 // PCGen
+// filters
+{ const W = R.DB.spells.filter(s => s.L.wizard !== undefined), S = (t, lv = [], sc = []) => W.filter(s => R.passes(R.parseFilter(t), { n: s.n, t: 'Level ' + s.L.wizard + ' ' + s.s + ' ' + (s.d || ''), lv: [s.L.wizard], sc: s.s }, { lv: new Set(lv), sc: new Set(sc) }));
+const lvl = l => W.filter(s => l.includes(s.L.wizard)).length;
+for (const t of ['level 5', 'lvl 5', 'Level5', '5th level', '5th-level']) eq('typed ' + t, [S(t).length, S(t).every(s => s.L.wizard === 5)], [lvl([5]), true]);
+eq('typed range', S('level 2-3').length, lvl([2, 3])); eq('half typed', [S('level').length, S('level ').length], [W.length, W.length]);
+eq('level chips', S('', [1, 2]).length, lvl([1, 2])); eq('school chip', S('', [], ['Evocation']).length, W.filter(s => s.s === 'Evocation').length);
+eq('chips and text', [S('fire', [3], ['Evocation']).some(s => s.n === 'Fireball'), S('fire', [3], ['Evocation']).every(s => s.L.wizard === 3 && s.s === 'Evocation')], [true, true]);
+eq('typed level and school', S('level 3 evocation').every(s => s.L.wizard === 3 && (s.s === 'Evocation' || /evocation/i.test(s.n))), true);
+eq('items use plain text', [R.passes(R.parseFilter('level 5'), { n: 'Wand' }), R.passes(R.parseFilter('wand'), { n: 'Wand of X' })], [false, true]); }
 // missing spell levels are explained
 const ar = mk('arcanist', 5); eq('arcanist 5 int 10', R.gaps(ar), ['Arcanist spells of levels 1 to 2 need Intelligence 12 (10 + the spell level). It is 10 now.']);
 ar.stats.int = 18; eq('arcanist 5 no spells', R.gaps(ar), ['No Arcanist spells of levels 1 to 2 have been added yet. Add them under Spells known.']);

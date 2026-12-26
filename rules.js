@@ -40,6 +40,21 @@ export const mode = c => CLASSES[c].t.split('-')[0] === 'npc' ? 'prepared' : CLA
 // Prestige class levels that do NOT advance spellcasting; editable per character.
 export const PRESTIGE = { 'Arcane Archer': [1, 5, 9], 'Arcane Trickster': [], 'Dragon Disciple': [1, 5, 9], 'Eldritch Knight': [1], 'Evangelist': [1], 'Holy Vindicator': [1, 5, 9], 'Loremaster': [], 'Master Chymist': [1, 5, 9], 'Mystic Theurge': [], 'Other prestige class': [] };
 export const prestigeGain = (n, l) => l - (PRESTIGE[n] || []).filter(x => x <= l).length;
+/** Split typed text into spell levels ("level 5", "lvl 3-4", "5th level") and other words. */
+export function parseFilter(text) {
+  const lv = new Set(), raw = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const rest = text.toLowerCase().replace(/\b(?:levels?|lvl|lv)\.?\s*(\d)(?:\s*-\s*(\d))?(?!\d)|\b(\d)(?:st|nd|rd|th)[\s-]*(?:levels?|lvl)\b/g, (_, a, b, c) => { a = +(a ?? c); for (let l = a; l <= +(b ?? a); l++) lv.add(l); return ' '; });
+  return { lv, raw, words: rest.replace(/\b(?:levels?|lvl|lv)\s*$/, '').split(/\s+/).filter(Boolean) };
+}
+/** Does an entry pass? x: { n: name, t: searchable text, lv: [levels], sc: school }; chips: { lv: Set, sc: Set }. */
+export function passes(q, x, chips) {
+  if (chips?.lv.size && !x.lv?.some(l => chips.lv.has(l))) return false;
+  if (chips?.sc.size && !chips.sc.has(x.sc)) return false;
+  const t = (x.n + ' ' + (x.t || '')).toLowerCase();
+  if (!x.lv) return q.raw.every(w => t.includes(w));
+  if (q.lv.size && !x.lv.some(l => q.lv.has(l))) return false;
+  return q.words.every(w => SCHOOLS.some(s => s.toLowerCase() === w) ? x.sc?.toLowerCase() === w || x.n.toLowerCase().includes(w) : t.includes(w));
+}
 export const SCHOOLS = ['Abjuration', 'Conjuration', 'Divination', 'Enchantment', 'Evocation', 'Illusion', 'Necromancy', 'Transmutation'];
 export const ELEMENTS = ['acid', 'cold', 'electricity', 'fire'];
 export const ALIGN = ['Lawful Good', 'Neutral Good', 'Chaotic Good', 'Lawful Neutral', 'Neutral', 'Chaotic Neutral', 'Lawful Evil', 'Neutral Evil', 'Chaotic Evil'];
