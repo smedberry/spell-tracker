@@ -32,7 +32,9 @@ final class PlayTests: XCTestCase {
         XCTAssertTrue(spell.waitForExistence(timeout: 10)); shot("2-spells"); spell.tap(); tap("DONE"); shot("3-editor")
         tap("SAVE CHANGES")
         if app.webViews.buttons["Prepare Spells"].exists { tap("Prepare Spells") }
-        tap("PREPARE"); shot("4-prepare")
+        shot("4-names"); tap("Mage Armor")
+        XCTAssertTrue(app.webViews.buttons["VIEW RULES"].waitForExistence(timeout: 10)); shot("4-expanded")
+        tap("PREPARE"); shot("4-prepared")
         if app.webViews.buttons["Cast Spells"].exists { tap("Cast Spells") }
         tap("CAST"); shot("5-cast")
         if app.webViews.buttons["Active Spells"].exists { tap("Active Spells") }
