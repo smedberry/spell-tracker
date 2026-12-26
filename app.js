@@ -48,18 +48,26 @@ const flip = (sel, b) => { const S = sel[b.dataset.chip], v = b.dataset.chip ===
 /** Filterable list. opts: [{v,t,d}] ; multi: checkboxes ; max: selection limit */
 function pick(title, opts, sel, fn, { multi = false, max = 0, note = '', count = null } = {}) {
   const S = new Set(sel), F = { lv: new Set(), sc: new Set(), on: false }, levels = [...new Set(opts.flatMap(o => o.lv || []))].sort((a, b) => a - b); let q = '', lim = 80;
-  const head = l => { const t = count([...S]).find(x => x.l === l); return `<h3 class="lvh${t && t.n > t.max ? ' over' : ''}" data-l="${l}"><span>Level ${l}</span>${t ? `<span>Spells Known ${t.n}/${t.max}</span>` : ''}</h3>`; };
-  const list = () => { const w = R.parseFilter(q), m = opts.filter(o => (!F.on || S.has(o.v)) && R.passes(w, { n: o.t, t: o.d, lv: o.lv, sc: o.sc }, F));
-    return m.slice(0, lim).map((o, i, a) => (count && o.lv[0] !== a[i - 1]?.lv[0] ? head(o.lv[0]) : '') + `<label class="item"><input type="${multi ? 'checkbox' : 'radio'}" name="p" value="${esc(o.v)}" ${S.has(o.v) ? 'checked' : ''}><span>${esc(o.t)}${o.d ? `<small>${esc(o.d)}</small>` : ''}</span></label>`).join('') + (m.length > lim ? `<button class="btn a" data-more>SHOW MORE (${m.length - lim})</button>` : '') || '<p class="empty">Nothing matches.</p>'; };
+  const more = new Map(), opened = new Map(); // per level: how many to list, and whether the person opened or closed it
+  const head = (l, o) => { const t = count([...S]).find(x => x.l === l); return `<button type="button" class="lvh${t && t.n > t.max ? ' over' : ''}" data-l="${l}" aria-expanded="${o}"><span>Level ${l}</span>${t ? `<span>Spells Known ${t.n}/${t.max}</span>` : ''}${svg(o ? 'up' : 'down')}</button>`; };
+  const item = o => `<label class="item"><input type="${multi ? 'checkbox' : 'radio'}" name="p" value="${esc(o.v)}" ${S.has(o.v) ? 'checked' : ''}><span>${esc(o.t)}${o.d ? `<small>${esc(o.d)}</small>` : ''}</span></label>`;
+  const some = (m, n, l) => m.slice(0, n).map(item).join('') + (m.length > n ? `<button type="button" class="btn a" data-more="${l}">SHOW MORE (${m.length - n})</button>` : '');
+  const list = () => { const w = R.parseFilter(q), m = opts.filter(o => (!F.on || S.has(o.v)) && R.passes(w, { n: o.t, t: o.d, lv: o.lv, sc: o.sc }, F)); if (!m.length) return '<p class="empty">Nothing matches.</p>';
+    if (!count) return some(m, lim, '');
+    const by = new Map(); for (const o of m) by.has(o.lv[0]) ? by.get(o.lv[0]).push(o) : by.set(o.lv[0], [o]);
+    return [...by].map(([l, g]) => { const o = opened.get(l) ?? (by.size === 1 || !!q || F.on); return head(l, o) + (o ? some(g, more.get(l) || 80, l) : ''); }).join(''); };
+  const redraw = () => { lim = 80; more.clear(); opened.clear(); pl.innerHTML = list(); };
   onDlg = () => fn(multi ? [...S] : [...S][0]);
   show(title, `${note ? `<p class="sub">${esc(note)}</p>` : ''}${opts.length > 10 ? `<div class="pf"><input class="in" style="width:100%" type="search" placeholder="Filter" aria-label="Filter">${levels.length ? chips(levels, F) : ''}${count ? '<div class="chips"><b>Show</b><button type="button" class="chip" data-on aria-pressed="false">Chosen only</button></div>' : ''}</div>` : ''}<div class="pl">${list()}</div>`, [['CANCEL', 'close'], ['DONE', 'ok', 'a']]);
   const b = dlg.querySelector('.body'), pl = b.querySelector('.pl');
   const pf = b.querySelector('.pf'); if (pf) pl.style.setProperty('--pf', pf.offsetHeight - 5 + 'px');
-  const tallies = () => { if (count) for (const h of pl.querySelectorAll('.lvh')) h.outerHTML = head(+h.dataset.l); };
-  b.oninput = e => { if (e.target.type === 'search') { q = e.target.value; lim = 80; pl.innerHTML = list(); } };
+  const tallies = () => { if (count) for (const h of pl.querySelectorAll('.lvh')) h.outerHTML = head(+h.dataset.l, h.getAttribute('aria-expanded') === 'true'); };
+  b.oninput = e => { if (e.target.type === 'search') { q = e.target.value; redraw(); } };
   b.onchange = e => { const v = e.target.value; if (e.target.type === 'radio') { S.clear(); S.add(v); } else if (e.target.type === 'checkbox') {
     if (e.target.checked && max && S.size >= max) { e.target.checked = false; snack(`Choose up to ${max}`); } else e.target.checked ? S.add(v) : S.delete(v); tallies(); } };
-  b.onclick = e => { const c = e.target.closest('[data-chip]'), on = e.target.closest('[data-on]'); if (on) { F.on = !F.on; on.setAttribute('aria-pressed', F.on); lim = 80; pl.innerHTML = list(); } else if (c) { flip(F, c); c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); lim = 80; pl.innerHTML = list(); } else if (e.target.closest('[data-more]')) { lim += 200; pl.innerHTML = list(); } };
+  b.onclick = e => { const c = e.target.closest('[data-chip]'), on = e.target.closest('[data-on]'); if (on) { F.on = !F.on; on.setAttribute('aria-pressed', F.on); redraw(); } else if (c) { flip(F, c); c.setAttribute('aria-pressed', c.getAttribute('aria-pressed') !== 'true'); redraw(); }
+    else if (e.target.closest('[data-more]')) { const l = e.target.closest('[data-more]').dataset.more; if (l === '') lim += 200; else more.set(+l, (more.get(+l) || 80) + 200); pl.innerHTML = list(); }
+    else if (e.target.closest('.lvh')) { const h = e.target.closest('.lvh'), l = h.dataset.l; opened.set(+l, h.getAttribute('aria-expanded') !== 'true'); pl.innerHTML = list(); pl.querySelector(`.lvh[data-l="${l}"]`).focus({ preventScroll: true }); } };
 }
 /** Small form. fields: [name,label,type,value,options?] */
 function form(title, fields, fn, extra = '') {
