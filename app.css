@@ -23,11 +23,8 @@ header{background:var(--bar);padding:env(safe-area-inset-top) max(8px,env(safe-a
 .chips b{font-size:13px;font-weight:500;color:var(--dim);flex:none;min-width:46px}
 .chip{flex:none;min-width:40px;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:18px;font-size:14px}
 .chip[aria-pressed=true]{background:var(--btn);border-color:var(--btn);color:#fff}
-.chip small{margin-left:5px;font-size:12px;opacity:.8}
-.over,.chip.over:not([aria-pressed=true]){color:var(--acc)}
-.chip.over{border-color:var(--acc)}
-.tally{margin:0;padding:4px 0;font-size:14px;color:var(--dim)}
-.tally.over{color:var(--acc)}
+.lvh{position:sticky;top:var(--pf,0);display:flex;justify-content:space-between;margin:0;padding:8px 0;background:var(--card);border-bottom:1px solid var(--line);font-size:15px;font-weight:500}
+.over{color:var(--acc)}
 .pf{position:sticky;top:-4px;z-index:1;background:var(--card);padding:4px 0}
 .pf .chips{padding:4px 0}
 .filter svg{width:20px;fill:var(--dim);flex:none}
