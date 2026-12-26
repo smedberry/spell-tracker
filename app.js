@@ -97,10 +97,10 @@ const preps = ch => R.casters(ch).some(k => R.mode(k.c) !== 'spontaneous');
 const uniq = ch => [...new Set(R.casters(ch).map(k => k.c))];
 function slotTable(ch) {
   const cs = uniq(ch), top = Math.max(0, ...cs.map(c => R.slots(ch, c).length - 1)); if (!cs.length) return '';
-  const row = (t, a) => `<tr><th scope="row">${esc(t)}</th>${Array.from({ length: top + 1 }, (_, l) => `<td class="${a[l] === 0 ? 'zero' : ''}">${a[l] == null ? '' : a[l] === Infinity ? '∞' : a[l]}</td>`).join('')}</tr>`;
+  const row = (t, a, z = 'zero') => `<tr><th scope="row">${esc(t)}</th>${Array.from({ length: top + 1 }, (_, l) => `<td class="${a[l] === 0 ? z : ''}">${a[l] == null ? '' : a[l] === Infinity ? '∞' : a[l]}</td>`).join('')}</tr>`;
   const both = cols() === 3 || tab === 'active', pre = n => cs.length > 1 ? clsName(n) + ' ' : '';
   return `<div class="slots"><table><tr><th scope="row">Spell level</th>${Array.from({ length: top + 1 }, (_, l) => `<td>${l}</td>`).join('')}</tr>${cs.map(c =>
-    (both || tab === 'cast' ? row(pre(c) + (both ? 'castable' : 'remaining'), R.remaining(ch, ch.day, c)) : '') + (R.mode(c) !== 'spontaneous' && (both || tab === 'prep') ? row(pre(c) + (both ? 'preparable' : 'remaining'), R.preparable(ch, ch.day, c)) : '')).join('')}</table></div>`;
+    (both || tab === 'cast' ? row(pre(c) + (both ? 'castable' : 'remaining'), R.remaining(ch, ch.day, c), 'out') : '') + (R.mode(c) !== 'spontaneous' && (both || tab === 'prep') ? row(pre(c) + (both ? 'preparable' : 'remaining'), R.preparable(ch, ch.day, c)) : '')).join('')}</table></div>`;
 }
 const sec = (k, t, n, def, body) => { const o = filtering() || (open[k] ?? def); return `<button class="sec" data-act="sec" data-k="${esc(k)}" data-def="${def ? 1 : ''}" aria-expanded="${o}"><span>${esc(t)}<small>${n}</small></span>${svg(o ? 'up' : 'down')}</button>${o ? body() : ''}`; };
 function limited(k, rows, draw) { const n = more[k] || 40; return rows.slice(0, n).map(draw).join('') + (rows.length > n ? `<div class="act"><button class="btn a" data-act="more" data-k="${esc(k)}">SHOW MORE (${rows.length - n})</button></div>` : ''); }
