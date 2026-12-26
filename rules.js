@@ -103,6 +103,20 @@ export function known(ch, c) {
   }
   return out;
 }
+const STAT = { str: 'Strength', dex: 'Dexterity', con: 'Constitution', int: 'Intelligence', wis: 'Wisdom', cha: 'Charisma' };
+/** Plain-language reasons why a class cannot use spell levels it should have. */
+export function gaps(ch) {
+  const out = [], span = a => a.length > 1 ? `levels ${a[0]} to ${a[a.length - 1]}` : `level ${a[0]}`;
+  for (const c of new Set(casters(ch).map(k => k.c))) {
+    const k = CLASSES[c], S = slots(ch, c), have = abil(ch, c), lv = S.map((s, l) => l).filter(l => l > 0);
+    const low = lv.filter(l => have < 10 + l);
+    if (low.length) out.push(`${k.n} spells of ${span(low)} need ${STAT[k.ab]} ${10 + low[low.length - 1]} (10 + the spell level). It is ${have} now.`);
+    if (k.whole) continue;
+    const kn = new Set([...known(ch, c).values()].map(e => e.l)), none = lv.filter(l => !low.includes(l) && !kn.has(l));
+    if (none.length) out.push(`No ${k.n} spells of ${span(none)} have been added yet. Add them under Spells known.`);
+  }
+  return out;
+}
 export const spiritSpells = ch => (CLASSES.shaman && ch.spirit ? DB.grants.spirit[ch.spirit] || [] : []);
 
 // ---- the day: everything that changes in play --------------------------------

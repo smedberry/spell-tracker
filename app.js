@@ -95,6 +95,7 @@ function limited(k, rows, draw) { const n = more[k] || 40; return rows.slice(0, 
 function activeCol(ch) {
   return `<section class="col" data-col="active"><div class="time"><div><label for="adv">Advance time by</label><input id="adv" class="in num" type="number" inputmode="numeric" min="1" value="1"><select id="advu" aria-label="Unit">${Object.keys(R.UNITS).map(u => `<option>${u}</option>`).join('')}</select></div><div><button class="btn fill" data-act="advance">ADVANCE TIME</button><button class="btn a" data-act="rest">REST 8 HOURS</button></div></div>${ch.day.active.map(a => `<div class="row"><button class="t" data-act="rules" data-i="${a.i}">${esc(a.n)}<small>${a.m?.length ? esc(a.m.join(', ')) + ' — ' : ''}${esc(a.rem == null ? a.t : R.fmt(a.rem))}</small></button>${ic('more', 'actmenu', 'Options for ' + esc(a.n), `data-id="${a.id}"`)}</div>`).join('') || '<p class="empty">No active spells. Spells you cast show up here with their remaining time.</p>'}</section>`;
 }
+const notes = (ch, btn) => R.gaps(ch).map(g => `<div class="note"><span>${esc(g)}</span>${btn ? '<button class="btn a" data-act="editcur">EDIT</button>' : ''}</div>`).join('');
 function castCol(ch) {
   const d = ch.day, L = {}; const put = (l, x) => (L[l] ??= []).push(x);
   for (const c of uniq(ch)) {
@@ -104,7 +105,7 @@ function castCol(ch) {
     else { const src = md === 'hybrid' ? d.prep.filter(p => p.c === c).map(p => ({ i: p.i, l: p.sl, pl: p.l, m: p.m, id: p.id })) : [...R.known(ch, c).values()].filter(e => S[e.l] && (e.l === 0 || S[e.l].n > 0 || rem.slice(e.l + 1).some(n => n > 0)));
       for (const e of src) put(e.pl ?? e.l, { c, e, l: e.pl ?? e.l, dis: !(rem[e.pl ?? e.l] > 0) }); }
   }
-  let h = '';
+  let h = preps(ch) ? '' : notes(ch, true);
   if (ch.abilities.length) h += sec('ab', 'Abilities', '', true, () => ch.abilities.filter(a => match({ n: a.n, s: '' })).map(a => { const left = a.max - (d.abil[a.id] || 0); return `<div class="row"><div class="t">${esc(a.n)}<small>${left}/${a.max} ${esc(a.u)} left today</small></div>${ic('more', 'abmenu', 'Options for ' + esc(a.n), `data-id="${a.id}"`)}<button class="btn a" data-act="abuse" data-id="${a.id}" ${left ? '' : 'disabled'}>USE</button></div>`; }).join(''));
   if (ch.items.length) h += sec('it', 'Magic items', '', true, () => ch.items.filter(a => match({ n: a.n, s: '' })).map(it => { const left = R.itemLeft(d, it), u = { wand: 'charges', staff: 'charges', rod: 'uses left today', scroll: 'left', potion: 'left' }[it.k]; return `<div class="row"><div class="t">${esc(it.n)}<small>${left}/${it.max || R.itemMax(it)} ${u}${it.cl ? ' — CL ' + it.cl : ''}</small></div>${ic('more', 'itmenu', 'Options for ' + esc(it.n), `data-id="${it.id}"`)}<button class="btn a" data-act="ituse" data-id="${it.id}" ${left ? '' : 'disabled'}>USE</button></div>`; }).join(''));
   const lv = Object.keys(L).map(Number).sort((a, b) => b - a); let any = 0;
@@ -115,7 +116,7 @@ function castCol(ch) {
   return `<section class="col" data-col="cast">${cols() === 3 ? '<div class="colh">Cast</div>' : ''}${h}</section>`;
 }
 function prepCol(ch) {
-  const d = ch.day, L = {}; let h = '';
+  const d = ch.day, L = {}; let h = notes(ch, true);
   h += sec('lo', 'Spell loadouts', ch.loadouts.length || '', false, () => ch.loadouts.map(o => `<div class="row"><div class="t">${esc(o.n)}<small>${o.p.length} spells</small></div>${ic('more', 'lomenu', 'Options for ' + esc(o.n), `data-id="${o.id}"`)}<button class="btn a" data-act="loprep" data-id="${o.id}">PREPARE</button></div>`).join('') + '<div class="act"><button class="btn a" data-act="losave">SAVE CURRENT SPELLS AS LOADOUT</button></div>');
   if (d.prep.length) h += sec('pr', 'Prepared now', d.prep.length, false, () => d.prep.slice().sort((a, b) => b.l - a.l).filter(p => match(R.DB.by[p.i])).map(p => `<div class="row"><div class="t">${esc(R.DB.by[p.i].n)}<small>Level ${p.l}${p.m.length ? ' — ' + esc(p.m.join(', ')) : ''}${p.used ? ' — cast' : ''}</small></div><button class="btn" data-act="unprep" data-p="${p.id}">REMOVE</button></div>`).join('') + '<div class="act"><button class="btn a" data-act="clearprep">CLEAR ALL</button></div>');
   for (const c of uniq(ch)) if (R.mode(c) !== 'spontaneous') { const S = R.prepSlots(ch, c); for (const e of R.known(ch, c).values()) if (S[e.l] && S[e.l].n + S[e.l].x > 0) (L[e.l] ??= []).push({ c, e }); }
@@ -140,7 +141,7 @@ function list() {
 // ---- editor ----
 function editor() {
   const c = draft, cs = uniq(c), has = f => cs.some(k => R.CLASSES[k][f]), row = (k, v, act, no = 'Not yet chosen (optional)', req) => `<div class="row"><div class="k">${esc(k)}</div><div class="t ${v ? '' : 'none'}">${v || esc(no)}</div>${ic(v ? 'pen' : 'plus', act, 'Edit ' + esc(k).toLowerCase())}</div>`;
-  const J = a => a.map(esc).join('<br>'); let h = row('Name', esc(c.name), 'eName', 'Required') + row('Alignment', esc(c.align), 'eAlign');
+  const J = a => a.map(esc).join('<br>'); let h = notes(c) + row('Name', esc(c.name), 'eName', 'Required') + row('Alignment', esc(c.align), 'eAlign');
   h += `<div class="row"><div class="k">Stats</div><div class="t">${Object.entries(c.stats).map(([k, v]) => `<div class="stat"><span>${k.toUpperCase()}</span><button data-act="stat" data-k="${k}" data-d="-1" aria-label="Lower ${k}">−</button><span>${v}</span><button data-act="stat" data-k="${k}" data-d="1" aria-label="Raise ${k}">+</button></div>`).join('')}</div>${ic('pen', 'eStats', 'Edit stats')}</div>`;
   h += row('Classes', J(c.classes.map(k => k.c ? `${clsName(k.c)} (${k.l})` : `${k.p} (${k.l}): +${k.gain} to ${k.adv.map(clsName).join(' and ')}`)), 'eClass', 'Required');
   for (const k of cs) { const K = R.CLASSES[k], pre = cs.length > 1 ? clsName(k) + ' ' : '', kn = R.known(c, k);
@@ -262,7 +263,7 @@ const A = {
   menu: e => { const mark = dlg.innerHTML, r = menuFns[e.n]?.(); if (r !== false && dlg.innerHTML === mark) dlg.close(); },
   open: e => { st.cur = e.id; view = 'track'; tab = preps(cur()) && !cur().day.prep.length ? 'prep' : 'cast'; filter = ''; save(); render(); },
   tab: e => { tab = e.t; render(); }, sec: e => { open[e.k] = !(open[e.k] ?? !!e.def); render(); }, more: e => { more[e.k] = (more[e.k] || 40) + 100; render(); },
-  rules: e => rules(e.i),
+  rules: e => rules(e.i), editcur: () => edit(cur()),
   ogl: async () => show('Open Game License', `<p style="white-space:pre-wrap">${esc(await (await fetch('OGL.txt')).text())}</p>`, undefined, dlg2),
   newchar: () => menu('Create character', [['Enter manually', () => { edit(R.blank()); }], ['Select a PCGen file', () => readFile(importText), 'A .pcg character file'], ['Import a backup', () => readFile(importText), 'A .json file exported from this app']]),
   chmenu: e => { const c = byId(st.chars, e.id); menu(c.name, [['Edit', () => edit(c)], ['Export', () => share([c]), 'Send it to another device or keep a backup'], ['Duplicate', () => { const n = R.clone(c); n.id = R.id(); n.name += ' (copy)'; st.chars.push(n); save(); render(); }], ['Delete', () => confirmBox('Delete ' + c.name + '?', 'This removes the character from this device. Export it first if you may want it back.', 'DELETE', () => { st.chars = st.chars.filter(x => x !== c); if (st.cur === c.id) st.cur = null; save(); render(); })]]); },

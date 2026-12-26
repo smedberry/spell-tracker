@@ -50,6 +50,11 @@ eq('grant ids', Object.values(R.DB.grants).flatMap(g => Object.values(g).flat())
 eq('no scripts in rules', Object.values(rules).filter(r => /<(?!\/?(p|i|em|b|strong|table|tbody|thead|tr|td|th|ul|ol|li|br|h2|sup|caption)( colspan="\d+")?>)[a-z\/]/i.test(r)).length, 0);
 for (const c in R.CLASSES) { eq(c + ' has spells', R.classList(mk(c, 20), c).length > 40, true); for (let l = 1; l <= 20; l++) { const h = mk(c, l, { int: 30, wis: 30, cha: 30 }); R.remaining(h, h.day, c); R.preparable(h, h.day, c); R.known(h, c); } }
 // PCGen
+// missing spell levels are explained
+const ar = mk('arcanist', 5); eq('arcanist 5 int 10', R.gaps(ar), ['Arcanist spells of levels 1 to 2 need Intelligence 12 (10 + the spell level). It is 10 now.']);
+ar.stats.int = 18; eq('arcanist 5 no spells', R.gaps(ar), ['No Arcanist spells of levels 1 to 2 have been added yet. Add them under Spells known.']);
+ar.known.arcanist = ['magic-missile', 'scorching-ray']; eq('arcanist 5 ready', [R.gaps(ar), tot(ar, 'arcanist', R.prepSlots), tot(ar, 'arcanist')], [[], [6, 4, 2], [6, 5, 4]]);
+eq('cleric needs only wisdom', [R.gaps(mk('cleric', 3, { wis: 14 })), R.gaps(mk('cleric', 3)).length], [[], 1]); eq('ranger 2 no note', R.gaps(mk('ranger', 2)), []);
 // Sample files are not in the repository: copy pf_Cleric.pcg from PCGen's test suite into this folder to run this check.
 const pcg = await fetch('pf_Cleric.pcg'); let note = 'PCGen check skipped (no sample file)';
 if (pcg.ok) { const P = R.parsePCG(await pcg.text()); note = 'PCGen check ran'; eq('pcg cleric', [P.ch.name, P.ch.align, P.ch.stats.wis, P.ch.classes, P.ch.domains.cleric], ['PFRPG Cleric', 'Neutral Good', 18, [{ c: 'cleric', l: 3 }], ['Glory', 'Sun']]); }
